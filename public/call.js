@@ -67,12 +67,13 @@
       const r = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ text }), signal: ctl.signal });
       clearTimeout(to);
       if (!r.ok) throw new Error('voice');
-      const blob = await r.blob(); const url = URL.createObjectURL(blob);
+      const buf = await r.arrayBuffer();
       ensureAudioGraph(); if (actx.state === 'suspended') await actx.resume();
-      audio = new Audio(url); audio.crossOrigin = 'anonymous';
-      actx.createMediaElementSource(audio).connect(analyser);
-      audio.onended = () => { URL.revokeObjectURL(url); if (state === 'speaking') setState('idle', 'Hold the mic and talk'); };
-      await audio.play();
+      const decoded = await new Promise((res, rej) => actx.decodeAudioData(buf.slice(0), res, rej));
+      const src = actx.createBufferSource(); src.buffer = decoded; src.connect(analyser);
+      audio = { pause() { try { src.onended = null; src.stop(); } catch (e) {} } };
+      src.onended = () => { if (state === 'speaking') setState('idle', 'Hold the mic and talk'); };
+      src.start(0);
     } catch (e) { browserVoice(text); }
   }
   function browserVoice(text) {
@@ -100,7 +101,7 @@
     if (!SR) { capEl.textContent = 'This browser can’t hear the mic. Use Chrome, Edge or Safari, or type in the chat below.'; return; }
     ensureAudioGraph(); if (actx.state === 'suspended') actx.resume();
     stopSpeaking(); heard = '';
-    rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true;
+    rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
     rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; heard = t.trim(); capEl.textContent = heard ? '“' + heard + '”' : 'Listening…'; };
     rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { capEl.textContent = 'Microphone is blocked. Allow it in your browser settings.'; setState('idle', 'Mic blocked'); rec = null; } };
     rec.onend = () => { const q = heard; rec = null; if (state === 'listening') { if (q) ask(q); else { setState('idle', 'Hold the mic and talk'); capEl.textContent = 'I didn’t catch that. Hold the mic and try again.'; } } };
