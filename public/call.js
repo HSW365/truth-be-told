@@ -33,10 +33,9 @@
   async function ask(q) {
     setState('thinking', 'Thinking'); capEl.textContent = '“' + q + '”';
     try {
-      const r = await fetch('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify({message: q, mode: 'call', history})});
-      const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Try again.');
-      history.push({role: 'user', content: q}, {role: 'assistant', content: d.answer}); history = history.slice(-12);
-      speak(d.answer);
+      const answer = await window.TBT.askHost(q, history, 'call');
+      history.push({role: 'user', content: q}, {role: 'assistant', content: answer}); history = history.slice(-12);
+      speak(answer);
     } catch (e) { setState('idle', 'Listening for you'); capEl.textContent = e.message; }
   }
   function startTalk() {

@@ -65,18 +65,26 @@ async function askOpenAI(messages, maxTokens) {
   const c = await ai.chat.completions.create({model: process.env.OPENAI_MODEL || 'gpt-4o-mini', messages, temperature: .7, max_tokens: maxTokens});
   return c.choices[0]?.message?.content?.trim();
 }
-// Free fallback so the host keeps answering even if the paid key is missing, out of credit or rejected.
-async function askFree(messages) {
-  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 45000);
+// Free fallbacks so the host keeps answering even if the paid key is missing, out of credit or rejected.
+async function postJSON(url, body, ms = 40000) {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), ms);
   try {
-    const r = await fetch('https://text.pollinations.ai/openai', {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, signal: ctl.signal,
-      body: JSON.stringify({model: process.env.FREE_MODEL || 'openai', messages, private: true, referrer: 'truthbetold'})
-    });
-    if (!r.ok) throw new Error('free AI ' + r.status);
-    const d = await r.json();
-    return String(d?.choices?.[0]?.message?.content || '').trim();
+    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (TruthBeTold)'}, signal: ctl.signal, body: JSON.stringify(body)});
+    const text = await r.text();
+    if (!r.ok) throw new Error(url + ' ' + r.status);
+    try { const d = JSON.parse(text); return String(d?.choices?.[0]?.message?.content || d?.content || '').trim(); } catch (e) { return text.trim(); }
   } finally { clearTimeout(to); }
+}
+async function askFree(messages) {
+  const tries = [
+    () => postJSON('https://text.pollinations.ai/openai', {model: 'openai', messages, private: true, referrer: 'truthbetold'}),
+    () => postJSON('https://text.pollinations.ai/', {model: 'openai', messages, private: true, referrer: 'truthbetold'}),
+    () => postJSON('https://text.pollinations.ai/', {model: 'mistral', messages, private: true, referrer: 'truthbetold'})
+  ];
+  for (const t of tries) {
+    try { const a = await t(); if (a && !/^\s*[{<]/.test(a)) return a; } catch (e) { console.error('Free AI try failed', String(e?.message || e)); }
+  }
+  return '';
 }
 function clean(text) {
   return String(text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/\n{3,}/g, '\n\n').trim();
@@ -139,10 +147,9 @@ app.post('/api/chat', async (req, res) => {
     try { answer = await askOpenAI(messages, callMode ? 320 : 600); }
     catch (e) { console.error('OpenAI failed, using free model', JSON.stringify({status: e?.status || 0, code: String(e?.code || ''), message: String(e?.message || '')})); }
   }
-  if (!answer) {
-    try { answer = await askFree(messages); } catch (e) { console.error('Free AI failed', String(e?.message || e)); }
-  }
-  if (!answer) return res.status(502).json({error: 'I could not answer just now. Please ask again in a moment.'});
+  if (!answer) answer = await askFree(messages);
+  // Last resort: hand the same in-character request to the visitor's browser, which asks the free model directly.
+  if (!answer) return res.json({answer: null, clientFallback: true, messages});
   res.json({answer: clean(answer)});
 });
 

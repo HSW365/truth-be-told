@@ -50,6 +50,29 @@ $('#ownerForm').onsubmit = async e => {
   go.disabled = false;
 };
 
+
+/* Ask the host: server first (paid model, then free model); if the server can't reach a model, the browser asks the free model directly */
+async function freeFromBrowser(messages) {
+  const bodies = [['https://text.pollinations.ai/openai', {model: 'openai', messages, private: true, referrer: 'truthbetold'}], ['https://text.pollinations.ai/', {model: 'openai', messages, private: true, referrer: 'truthbetold'}]];
+  for (const [url, body] of bodies) {
+    try {
+      const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      if (!r.ok) continue;
+      const t = await r.text(); let out = t;
+      try { const d = JSON.parse(t); out = d?.choices?.[0]?.message?.content || ''; } catch (e) {}
+      out = String(out).replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').trim();
+      if (out) return out;
+    } catch (e) {}
+  }
+  throw new Error('I could not answer just now. Please ask again in a moment.');
+}
+async function askHost(message, history, mode) {
+  const d = await api('/api/chat', {message, history, mode});
+  if (d.answer) return d.answer;
+  if (d.clientFallback && d.messages) return freeFromBrowser(d.messages);
+  throw new Error('I could not answer just now. Please ask again in a moment.');
+}
+
 /* Chat */
 function bubble(text, who = 'host') { const el = document.createElement('div'); el.className = 'bubble ' + who; el.textContent = text; $('#messages').append(el); $('#messages').scrollTop = $('#messages').scrollHeight; return el; }
 async function ask(q) {
@@ -57,10 +80,10 @@ async function ask(q) {
   if (!await ensureSession(() => ask(q))) return;
   bubble(q, 'user'); const pending = bubble('…', 'host wait'); $('#presence').lastChild.textContent = ' Typing…';
   try {
-    const d = await api('/api/chat', {message: q, history: chatHistory});
-    pending.className = 'bubble host'; pending.textContent = d.answer;
-    chatHistory.push({role: 'user', content: q}, {role: 'assistant', content: d.answer}); chatHistory = chatHistory.slice(-12);
-    if (voiceReplies) speakOut(d.answer);
+    const answer = await askHost(q, chatHistory);
+    pending.className = 'bubble host'; pending.textContent = answer;
+    chatHistory.push({role: 'user', content: q}, {role: 'assistant', content: answer}); chatHistory = chatHistory.slice(-12);
+    if (voiceReplies) speakOut(answer);
   } catch (err) { pending.className = 'bubble host'; pending.textContent = err.message; }
   $('#presence').lastChild.textContent = ' Here with you';
   $('#messages').scrollTop = $('#messages').scrollHeight;
@@ -114,4 +137,4 @@ if (hv) { const on = () => hv.classList.add('on'); hv.addEventListener('playing'
   if (p.has('owner') && !session?.owner) $('#ownerBtn').click();
 })();
 
-window.TBT = {ensureSession, get session() { return session; }};
+window.TBT = {ensureSession, askHost, get session() { return session; }};
