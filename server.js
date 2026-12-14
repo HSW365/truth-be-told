@@ -14,14 +14,11 @@ const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'hsw365media@gmail.com').toLower
 const OWNER_PIN_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/owner-pin';
 const QUOTA_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-quota';
 const QUOTA_SECRET = process.env.QUOTA_SECRET || '';
-// Plans switch on for everyone only when PLANS_LIVE=1. Until then they run only for people testing with ?preview=tiers.
+// One plan: $20 a month, unlimited questions. Visitors get a short free trial first.
 const PLANS_LIVE = process.env.PLANS_LIVE !== '0';
 const PLANS = [
-  {id: 'free', name: 'Free trial', price: 0, period: '', daily: 3, monthly: 30, perks: ['3 questions a day', '30 credits per calendar month']},
-  {id: 'standard', name: 'Standard', price: 8, period: '/month', daily: 20, monthly: null, perks: ['20 credits every day', 'Live voice and chat']},
-  {id: 'plus', name: 'Plus', price: 12, period: '/month', daily: 40, monthly: null, perks: ['40 credits every day', 'Live voice and chat']},
-  {id: 'premium', name: 'Premium', price: 20, period: '/month', daily: 80, monthly: null, perks: ['80 credits every day', 'Live voice and chat'], best: true},
-  {id: 'unlimited', name: 'Unlimited', price: 99, period: '/month', daily: null, monthly: null, perks: ['Unlimited credits every day — no monthly cap', 'Live voice and chat', 'Normal anti-abuse rate limits apply']}
+  {id: 'free', name: 'Free trial', price: 0, period: '', daily: 3, monthly: 30, perks: ['3 questions a day to try it', 'Live voice and chat']},
+  {id: 'unlimited', name: 'Unlimited', price: 20, period: '/month', daily: null, monthly: null, perks: ['Unlimited questions', 'Live voice and chat, any language', 'Talk to him day or night'], best: true}
 ];
 const PACKS = [];
 const TTS_VOICE = process.env.TTS_VOICE || 'en-US-AndrewMultilingualNeural';
@@ -155,7 +152,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: true, paidAI: Boolean(process.env.OPENAI_API_KEY), voice: true, host: 'Black Jesus · live', persistentStorage: false}));
+app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: true, paidAI: process.env.USE_PAID_AI === '1', voice: true, host: 'Black Jesus · live', persistentStorage: false}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -254,7 +251,7 @@ app.post('/api/owner/grant', async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({error: 'Enter a valid email.'});
   const plan = String(req.body?.plan || '');
-  const days = plan === 'believer_year' ? 365 : 30;
+  const days = 30;
   try { res.json(await quota('grant', {email, plan: plan || null, days, credits: parseInt(req.body?.credits || 0, 10) || 0})); }
   catch (e) { res.status(502).json({error: 'Could not update that member. Try again.'}); }
 });
@@ -275,7 +272,7 @@ app.post('/api/chat', async (req, res) => {
   const hist = Array.isArray(req.body?.history) ? req.body.history.slice(-16).map(m => ({role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 1500)})).filter(m => m.content) : [];
   const messages = [{role: 'system', content: CHARACTER + (callMode ? CALL_STYLE : CHAT_STYLE)}, ...hist, {role: 'user', content: question}];
   let answer = '';
-  if (process.env.OPENAI_API_KEY) {
+  if (process.env.USE_PAID_AI === '1' && process.env.OPENAI_API_KEY) {
     try { answer = await askOpenAI(messages, callMode ? 320 : 600); }
     catch (e) { console.error('OpenAI failed, using free model', JSON.stringify({status: e?.status || 0, code: String(e?.code || ''), message: String(e?.message || '')})); }
   }

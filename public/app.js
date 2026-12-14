@@ -82,11 +82,11 @@ async function freeFromBrowser(messages) {
 let lastQuota = null;
 function quotaText(q) {
   if (!q) return '';
-  if (q.plan === 'unlimited' || q.unlimited) return 'Unlimited credits';
+  if (q.plan === 'unlimited' || q.unlimited) return 'Unlimited questions';
   if (q.dailyCap == null) return '';
   if (q.usedCredit) return 'Used 1 extra question · ' + q.credits + ' left';
   const left = Math.max(0, q.leftToday);
-  return left.toLocaleString() + ' credits left today' + (q.credits ? ' · +' + q.credits + ' extra' : '');
+  return left.toLocaleString() + ' free questions left today' + (q.credits ? ' · +' + q.credits + ' extra' : '');
 }
 function showQuota(q) {
   lastQuota = q; const t = quotaText(q);
@@ -148,8 +148,8 @@ $('#voiceReplyBtn').onclick = () => { voiceReplies = !voiceReplies; $('#voiceRep
 
 /* Membership */
 function startCashApp() {
-  bubble('To join, send $8 to Cash App $HSW365 and put this email in the note: ' + session.email + '. Your membership is switched on once the payment is checked.');
-  window.location.assign('https://cash.app/$HSW365/8');
+  bubble('To join, send $20 to Cash App $HSW365 and put this email in the note: ' + session.email + '. Your membership is switched on once the payment is checked.');
+  window.location.assign('https://cash.app/$HSW365/20');
 }
 $('#subscribeBtn').onclick = async () => { if (!await ensureSession(startCashApp)) return; startCashApp(); };
 
@@ -201,7 +201,7 @@ async function loadPlans() {
     if (!plansData.on) return;
     if (plansData.status) showQuota(plansData.status);
     const grid = $('#plansGrid'); grid.replaceChildren(...plansData.plans.map(p => planCard(p, plansData.cashtag)), ...plansData.packs.map(p => planCard(p, plansData.cashtag)));
-    grid.hidden = false; $('#classicPlan').style.display = 'none'; const tr = document.querySelector('.hero .trust'); if (tr) tr.innerHTML = '<b>Free</b> to start · plans from $' + Math.min(...plansData.plans.filter(p => p.price > 0 && p.period === '/month').map(p => p.price)).toFixed(2) + '/month · every language';
+    grid.hidden = false; $('#classicPlan').style.display = 'none'; 
   } catch (e) {}
 }
 function openPlans(note) {
@@ -225,7 +225,7 @@ $('#grantForm').onsubmit = async e => {
   try {
     const d = await api('/api/owner/grant', {email: $('#grantEmail').value, plan: $('#grantPlan').value, credits: $('#grantCredits').value});
     const name = (plansData?.plans || []).find(p => p.id === d.plan)?.name || d.plan;
-    $('#grantMsg').textContent = 'Done: ' + name + (d.planUntil ? ' until ' + new Date(d.planUntil).toLocaleDateString() : '') + ' · ' + (d.plan === 'unlimited' ? 'Unlimited credits' : Math.max(0, d.leftToday) + ' daily credits left') + ' · ' + d.credits + ' extra.';
+    $('#grantMsg').textContent = 'Done: ' + name + (d.planUntil ? ' until ' + new Date(d.planUntil).toLocaleDateString() : '') + ' · ' + (d.plan === 'unlimited' ? 'Unlimited questions' : Math.max(0, d.leftToday) + ' left today') + ' · ' + d.credits + ' extra.';
   } catch (err) { $('#grantMsg').textContent = err.message; }
 };
 
