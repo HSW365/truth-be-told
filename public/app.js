@@ -54,7 +54,7 @@ $('#ownerForm').onsubmit = async e => {
 /* Ask the host: server first (paid model, then free model); if the server can't reach a model, the browser asks the free model directly */
 async function freeFromBrowser(messages) {
   const sys = messages.find(m => m.role === 'system')?.content || '';
-  const convo = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Person: ' : 'Jesus: ') + m.content).join('\n') + '\nJesus:';
+  const convo = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Person: ' : 'Jesus: ') + m.content).join('\n') + '\n(Reply as Jesus himself, in the first person: I, me, my Father. Never speak about Jesus in the third person.)\nJesus:';
   for (const model of ['openai', 'mistral']) {
     try {
       const url = 'https://text.pollinations.ai/' + encodeURIComponent(convo) + '?model=' + model + '&private=true&referrer=truthbetold&system=' + encodeURIComponent(sys);
