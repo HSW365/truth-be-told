@@ -18,10 +18,10 @@ const QUOTA_SECRET = process.env.QUOTA_SECRET || '';
 const PLANS_LIVE = process.env.PLANS_LIVE !== '0';
 const PLANS = [
   {id: 'free', name: 'Free trial', price: 0, period: '', daily: 3, monthly: 30, perks: ['3 questions a day', '30 credits per calendar month']},
-  {id: 'standard', name: 'Standard', price: 8, period: '/month', daily: 600, monthly: 600, perks: ['600 credits per calendar month', 'Live voice and chat']},
-  {id: 'plus', name: 'Plus', price: 12, period: '/month', daily: 1200, monthly: 1200, perks: ['1,200 credits per calendar month', 'Live voice and chat']},
-  {id: 'premium', name: 'Premium', price: 15, period: '/month', daily: 2000, monthly: 2000, perks: ['2,000 credits per calendar month', 'Live voice and chat'], best: true},
-  {id: 'unlimited', name: 'Unlimited', price: 99, period: '/month', daily: null, monthly: null, perks: ['Unlimited question credits', 'Live voice and chat', 'Normal anti-abuse rate limits apply']}
+  {id: 'standard', name: 'Standard', price: 8, period: '/month', daily: 20, monthly: null, perks: ['20 credits every day', 'Live voice and chat']},
+  {id: 'plus', name: 'Plus', price: 12, period: '/month', daily: 40, monthly: null, perks: ['40 credits every day', 'Live voice and chat']},
+  {id: 'premium', name: 'Premium', price: 20, period: '/month', daily: 80, monthly: null, perks: ['80 credits every day', 'Live voice and chat'], best: true},
+  {id: 'unlimited', name: 'Unlimited', price: 99, period: '/month', daily: null, monthly: null, perks: ['Unlimited credits every day — no monthly cap', 'Live voice and chat', 'Normal anti-abuse rate limits apply']}
 ];
 const PACKS = [];
 const TTS_VOICE = process.env.TTS_VOICE || 'en-US-AndrewMultilingualNeural';
