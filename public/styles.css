@@ -46,9 +46,6 @@ h1 em{font-style:italic;font-weight:400;color:#f0c8b6}
 .bubble{max-width:86%;padding:14px 17px;border-radius:6px 20px 20px 20px;background:#f1e6d8;white-space:pre-wrap;font-size:15.5px;line-height:1.65}
 .bubble.user{align-self:flex-end;background:var(--umber);color:#fff;border-radius:20px 6px 20px 20px}
 .bubble.wait{color:var(--muted);font-style:italic}
-.suggestions{display:flex;gap:8px;padding:0 18px 14px;overflow-x:auto}
-.suggestions button{flex:none;background:#fff;border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:13px;color:var(--ink);cursor:pointer}
-.suggestions button:hover{border-color:var(--clay)}
 #chatForm{display:flex;align-items:flex-end;gap:8px;margin:0 14px;padding:8px;border:1px solid var(--line);border-radius:18px;background:#fff}
 #chatForm textarea{flex:1;border:0;outline:0;resize:none;font:15.5px/1.5 Inter;padding:10px 6px;max-height:160px;background:transparent;color:var(--ink)}
 .mic{width:44px;height:44px;border-radius:50%;border:0;background:#f1e6d8;cursor:pointer;position:relative}
@@ -158,3 +155,17 @@ dialog form{position:relative}
 #talkBtn.live-mic{width:48px;height:48px;box-shadow:none}
 #talkBtn.live-mic .mic-ico{width:20px;height:20px}
 #talkBtn.live-mic.held{background:#ff0069;transform:scale(1.12)}
+
+/* plans */
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;width:100%}
+.plans[hidden]{display:none}
+.plan{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.plan.best{border-color:var(--clay);box-shadow:0 8px 30px rgba(200,85,61,.15)}
+.plan h4{margin:0;font:600 18px Fraunces,serif;color:var(--ink)}
+.plan .amt{font:700 28px Fraunces,serif;color:var(--ink)}.plan .amt span{font:500 13px Inter,sans-serif;color:#7a6f66}
+.plan ul{margin:4px 0 10px;padding-left:18px;font-size:13px;color:#4b433c;line-height:1.5}
+.plan .btn{margin-top:auto}
+#plansDialog{max-width:760px;width:calc(100% - 24px)}
+#grantDialog select,#grantDialog input{width:100%;margin:6px 0;padding:12px;border:1px solid var(--line);border-radius:12px;font:inherit}
+.quota-note{font-size:12px;color:#7a6f66;padding:0 18px 8px}
+.live-quota{position:absolute;left:12px;bottom:118px;font-size:12px;color:#fff;opacity:.8;text-shadow:0 1px 3px #000;pointer-events:none}

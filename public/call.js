@@ -63,7 +63,7 @@
     capEl.textContent = '';
     try {
       const answer = await window.TBT.askHost(q, history, 'call');
-      history.push({role: 'user', content: q}, {role: 'assistant', content: answer}); history = history.slice(-12);
+      history.push({role: 'user', content: q}, {role: 'assistant', content: answer}); history = history.slice(-16);
       comment('truthbetold', answer.length > 140 ? answer.slice(0, 137) + '…' : answer, 'host');
       speak(answer);
     } catch (e) { setState('idle', 'Live · listening'); capEl.textContent = e.message; }

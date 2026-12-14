@@ -15,7 +15,7 @@
 <link rel="icon" href="/hsw365media-logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=6">
+<link rel="stylesheet" href="/styles.css?v=7">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Truth Be Told","url":"https://truth-be-told-tlmr.onrender.com/","applicationCategory":"LifestyleApplication","description":"Talk live with an AI portrayal of Jesus grounded in the Gospels. Voice and chat, any language.","offers":{"@type":"Offer","price":"8","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"HSW365 Media","url":"https://hsw365.net"}}</script>
 </head>
 <body>
@@ -68,12 +68,6 @@
     <div id="messages" class="messages" aria-live="polite">
       <div class="bubble host">Peace be with you. I'm glad you came. Ask me anything, nothing is too big or too small. What's on your heart today?</div>
     </div>
-    <div class="suggestions">
-      <button type="button">Why does God allow suffering?</button>
-      <button type="button">How do I forgive someone who hurt me?</button>
-      <button type="button">Which church is the right one?</button>
-      <button type="button">Were you really born in Bethlehem?</button>
-    </div>
     <form id="chatForm" autocomplete="off">
       <button type="button" id="micBtn" class="mic" aria-label="Speak your question"></button>
       <textarea id="question" rows="1" maxlength="5000" placeholder="Ask your question…"></textarea>
@@ -90,11 +84,12 @@
     <h2>Keep the conversation going.</h2>
     <p>Live voice calls and chat with Jesus, in your language, day or night.</p>
   </div>
-  <div class="join-card">
+  <div class="join-card" id="classicPlan">
     <div class="price"><b>$8</b><span>/month</span></div>
     <button id="subscribeBtn" class="btn primary wide">Join now</button>
     <small>Pay with Cash App · put your sign-in email in the note</small>
   </div>
+  <div class="plans" id="plansGrid" hidden></div>
 </section>
 </main>
 
@@ -128,12 +123,36 @@
   </form>
 </dialog>
 
+<dialog id="plansDialog">
+  <form method="dialog">
+    <button class="x" value="cancel" aria-label="Close">×</button>
+    <h3 id="plansTitle">Keep talking with Jesus</h3>
+    <p id="plansNote">Pick a plan to keep asking.</p>
+    <div class="plans" id="plansDlgGrid"></div>
+    <small class="msg">Pay with Cash App $HSW365 and put your sign-in email in the note. Your plan is switched on once the payment is checked.</small>
+  </form>
+</dialog>
+
+<dialog id="grantDialog">
+  <form id="grantForm" autocomplete="off">
+    <button class="x" type="button" id="grantClose" aria-label="Close">×</button>
+    <h3>Members</h3>
+    <p>Switch on a plan or add questions after a payment comes in.</p>
+    <input id="grantEmail" type="email" placeholder="Member email" required>
+    <select id="grantPlan"><option value="">Keep plan</option><option value="believer">Believer (30 days)</option><option value="believer_year">Believer Yearly (365 days)</option><option value="face">Face to Face (30 days)</option><option value="free">Back to Free</option></select>
+    <input id="grantCredits" type="number" min="0" max="10000" placeholder="Extra questions (optional)">
+    <button class="btn primary wide" type="submit">Apply</button>
+    <small id="grantMsg" class="msg"></small>
+  </form>
+</dialog>
+
 <div id="callOverlay" class="call live" data-state="idle" aria-live="polite">
   <div class="stage">
     <img id="callPoster" src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="">
     <video id="vIdle" muted loop playsinline preload="auto"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
     <video id="vTalk" muted loop playsinline preload="auto"><source src="/media/jesus-talk.mp4" type="video/mp4"></video>
     <div class="stage-shade"></div>
+    <div class="live-quota" id="liveQuota"></div>
   </div>
   <div class="live-top">
     <div class="live-who">
@@ -154,8 +173,8 @@
   <div class="call-fine">AI portrayal of Jesus · based on the Gospels · type or hold the mic</div>
 </div>
 
-<script src="/app.js?v=6"></script>
-<script src="/call.js?v=7"></script>
+<script src="/app.js?v=7"></script>
+<script src="/call.js?v=8"></script>
 <script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
 </body>
 </html>
