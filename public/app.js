@@ -1,4 +1,117 @@
-const $=s=>document.querySelector(s);let voiceReplies=false;let session=null;let pendingSubscribe=false;const dialog=$('#signinDialog');function addBubble(text,who='host'){const el=document.createElement('div');el.className='bubble '+who;el.textContent=text;$('#messages').append(el);$('#messages').scrollTop=$('#messages').scrollHeight;return el}async function api(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(body||{})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Request failed');return data}async function ensureSession(){if(session)return true;dialog.showModal();return false}$('#accountBtn').onclick=()=>dialog.showModal();$('#signinForm').onsubmit=async e=>{e.preventDefault();try{const d=await api('/api/session',{email:$('#email').value});session=d;$('#accountBtn').textContent=d.email;dialog.close();if(pendingSubscribe){pendingSubscribe=false;startCashAppPayment();}}catch(err){$('#signinMessage').textContent=err.message}};async function ask(q){if(!q.trim())return;if(!await ensureSession())return;addBubble(q,'user');const pending=addBubble('Thinking through that…');try{const d=await api('/api/chat',{message:q});pending.textContent=d.answer;if(voiceReplies)speak(d.answer)}catch(err){pending.textContent=err.message}}$('#chatForm').onsubmit=e=>{e.preventDefault();const q=$('#question').value.trim();$('#question').value='';ask(q)};document.querySelectorAll('.suggestions button').forEach(b=>b.onclick=()=>ask(b.textContent));function startCashAppPayment(){const email=session?.email;if(!email){pendingSubscribe=true;dialog.showModal();return}addBubble('To join, send $8 to Cash App $HSW365. Put this email in the payment note: '+email+'. This is a monthly manual payment, not automatic recurring billing. Membership access is activated after payment is manually verified.');window.location.assign('https://cash.app/$HSW365/8');}$('#subscribeBtn').onclick=()=>{if(!session){pendingSubscribe=true;dialog.showModal();return}startCashAppPayment()};$('#micBtn').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('#voiceStatus').textContent='Voice input is not supported in this browser.';return}const rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=false;rec.onstart=()=>$('#voiceStatus').textContent='Listening…';rec.onresult=e=>{$('#question').value=e.results[0][0].transcript;$('#voiceStatus').textContent='Question captured — press Send.'};rec.onerror=()=>$('#voiceStatus').textContent='Microphone unavailable.';rec.onend=()=>{if($('#voiceStatus').textContent==='Listening…')$('#voiceStatus').textContent='Type or use your microphone'};rec.start()};async function speak(text){try{const r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({text})});if(!r.ok)throw new Error('voice');const buf=await r.arrayBuffer();const AC=window.AudioContext||window.webkitAudioContext;const ctx=window.__tbtCtx||(window.__tbtCtx=new AC());if(ctx.state==='suspended')await ctx.resume();const dec=await new Promise((res,rej)=>ctx.decodeAudioData(buf.slice(0),res,rej));const src=ctx.createBufferSource();src.buffer=dec;src.connect(ctx.destination);src.start(0);}catch(e){browserSpeak(text)}}function browserSpeak(text){if(!('speechSynthesis'in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=.94;u.pitch=.94;speechSynthesis.speak(u)}$('#voiceReplyBtn').onclick=()=>{voiceReplies=!voiceReplies;$('#voiceReplyBtn').textContent=voiceReplies?'🔊 Voice answers ON':'🔈 Voice answers OFF';$('#voiceReplyBtn').setAttribute('aria-pressed',String(voiceReplies));$('#voiceStatus').textContent=voiceReplies?'Truth Be Told will answer with text and voice.':'Text answers only — voice can be turned on anytime.';};Promise.all([fetch('/api/session',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('/api/health').then(r=>r.json()).catch(()=>null)]).then(([saved,health])=>{if(saved?.authenticated){session=saved;$('#accountBtn').textContent=saved.email;}if(!health?.aiConfigured){$('#voiceStatus').textContent='AI is not configured on the server yet.';const note=document.createElement('div');note.className='bubble host';note.textContent='The site is online, but AI answers are not enabled yet. The owner must add an OpenAI API key in the hosting settings.';$('#messages').append(note);}});const params=new URLSearchParams(location.search);
-window.TBT={ensureSession,get session(){return session}};document.querySelectorAll('#micBtn').forEach(b=>{b.onclick=null});
+/* Truth Be Told — chat, sign-in, owner login, membership */
+const $ = s => document.querySelector(s);
+let session = null, voiceReplies = false, pendingAfterSignin = null, chatHistory = [];
+const signin = $('#signinDialog'), ownerDlg = $('#ownerDialog');
 
-;(function(){let busy=false;async function ownerIn(){let t=null;try{t=localStorage.getItem('hsw_owner')}catch(e){}if(!t||busy)return;busy=true;try{const d=await fetch('/api/session/owner',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({token:t})}).then(r=>r.ok?r.json():null);if(d&&d.authenticated){session=d;const b=document.querySelector('#accountBtn');if(b)b.textContent='Owner · Full access';const sb=document.querySelector('#subscribeBtn');if(sb)sb.style.display='none'}}catch(e){}busy=false}window.addEventListener('hsw-owner',e=>{if(e.detail&&e.detail.owner)ownerIn()});setTimeout(()=>{if(window.HSW_OWNER)ownerIn()},1500)})();
+async function api(url, body, method = 'POST') {
+  const r = await fetch(url, {method, headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: method === 'GET' ? undefined : JSON.stringify(body || {})});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Something went wrong. Try again.');
+  return d;
+}
+function setSession(d) {
+  session = d;
+  $('#accountBtn').textContent = d.owner ? 'Owner · full access' : 'Signed in';
+  $('#ownerBtn').textContent = d.owner ? 'Owner ✓' : 'Owner login';
+  if (d.owner) { const sb = $('#subscribeBtn'); if (sb) { sb.textContent = 'Owner: full access'; sb.disabled = true; } }
+}
+async function ensureSession(next) {
+  if (session) return true;
+  pendingAfterSignin = next || null;
+  signin.showModal(); setTimeout(() => $('#email').focus(), 50);
+  return false;
+}
+$('#accountBtn').onclick = () => { if (session) { if (confirm('Sign out?')) { api('/api/session', null, 'DELETE').finally(() => { try { localStorage.removeItem('hsw_owner'); } catch (e) {} location.reload(); }); } } else signin.showModal(); };
+$('#signinForm').onsubmit = async e => {
+  e.preventDefault(); $('#signinMessage').textContent = '';
+  try {
+    const d = await api('/api/session', {email: $('#email').value});
+    setSession(d); signin.close();
+    const n = pendingAfterSignin; pendingAfterSignin = null; if (n) n();
+  } catch (err) { $('#signinMessage').textContent = err.message; }
+};
+
+/* Owner login: email + PIN, checked on the server */
+$('#ownerBtn').onclick = () => {
+  if (session?.owner) { if (confirm('Sign out of owner mode?')) { api('/api/session', null, 'DELETE').finally(() => { try { localStorage.removeItem('hsw_owner'); } catch (e) {} location.reload(); }); } return; }
+  try { const em = localStorage.getItem('tbt_owner_email'); if (em) $('#ownerEmail').value = em; } catch (e) {}
+  $('#ownerMsg').textContent = ''; $('#ownerPin').value = '';
+  ownerDlg.showModal(); setTimeout(() => ($('#ownerEmail').value ? $('#ownerPin') : $('#ownerEmail')).focus(), 50);
+};
+$('#ownerClose').onclick = () => ownerDlg.close();
+$('#ownerPin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
+$('#ownerForm').onsubmit = async e => {
+  e.preventDefault(); const go = $('#ownerGo'); go.disabled = true; $('#ownerMsg').textContent = '';
+  try {
+    const d = await api('/api/owner/login', {email: $('#ownerEmail').value, pin: $('#ownerPin').value});
+    try { localStorage.setItem('tbt_owner_email', d.email); if (d.token) localStorage.setItem('hsw_owner', d.token); } catch (e) {}
+    setSession(d); ownerDlg.close();
+  } catch (err) { $('#ownerMsg').textContent = err.message; $('#ownerPin').value = ''; }
+  go.disabled = false;
+};
+
+/* Chat */
+function bubble(text, who = 'host') { const el = document.createElement('div'); el.className = 'bubble ' + who; el.textContent = text; $('#messages').append(el); $('#messages').scrollTop = $('#messages').scrollHeight; return el; }
+async function ask(q) {
+  q = (q || '').trim(); if (!q) return;
+  if (!await ensureSession(() => ask(q))) return;
+  bubble(q, 'user'); const pending = bubble('…', 'host wait'); $('#presence').lastChild.textContent = ' Typing…';
+  try {
+    const d = await api('/api/chat', {message: q, history: chatHistory});
+    pending.className = 'bubble host'; pending.textContent = d.answer;
+    chatHistory.push({role: 'user', content: q}, {role: 'assistant', content: d.answer}); chatHistory = chatHistory.slice(-12);
+    if (voiceReplies) speakOut(d.answer);
+  } catch (err) { pending.className = 'bubble host'; pending.textContent = err.message; }
+  $('#presence').lastChild.textContent = ' Here with you';
+  $('#messages').scrollTop = $('#messages').scrollHeight;
+}
+const qBox = $('#question');
+qBox.addEventListener('input', () => { qBox.style.height = 'auto'; qBox.style.height = Math.min(qBox.scrollHeight, 160) + 'px'; });
+qBox.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
+$('#chatForm').onsubmit = e => { e.preventDefault(); const q = qBox.value; qBox.value = ''; qBox.style.height = 'auto'; ask(q); };
+document.querySelectorAll('.suggestions button').forEach(b => b.onclick = () => ask(b.textContent));
+
+$('#micBtn').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { $('#voiceStatus').textContent = 'Voice typing needs Chrome, Edge or Safari.'; return; }
+  const rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true;
+  const btn = $('#micBtn'); btn.classList.add('on'); $('#voiceStatus').textContent = 'Listening…';
+  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; qBox.value = t; };
+  rec.onerror = () => { $('#voiceStatus').textContent = 'Microphone unavailable.'; };
+  rec.onend = () => { btn.classList.remove('on'); $('#voiceStatus').textContent = ''; if (qBox.value.trim()) $('#chatForm').requestSubmit(); };
+  rec.start();
+};
+async function speakOut(text) {
+  try {
+    const r = await fetch('/api/speak', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify({text})});
+    if (!r.ok) throw new Error('voice');
+    const a = new Audio(URL.createObjectURL(await r.blob())); await a.play();
+  } catch (e) { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(text); u.rate = .93; u.pitch = .8; speechSynthesis.speak(u); } }
+}
+$('#voiceReplyBtn').onclick = () => { voiceReplies = !voiceReplies; $('#voiceReplyBtn').textContent = 'Speak answers: ' + (voiceReplies ? 'ON' : 'OFF'); $('#voiceReplyBtn').setAttribute('aria-pressed', String(voiceReplies)); };
+
+/* Membership */
+function startCashApp() {
+  bubble('To join, send $8 to Cash App $HSW365 and put this email in the note: ' + session.email + '. Your membership is switched on once the payment is checked.');
+  window.location.assign('https://cash.app/$HSW365/8');
+}
+$('#subscribeBtn').onclick = async () => { if (!await ensureSession(startCashApp)) return; startCashApp(); };
+
+/* Hero video: show once it can play */
+const hv = $('#heroVideo');
+if (hv) { const on = () => hv.classList.add('on'); hv.addEventListener('playing', on); hv.addEventListener('error', () => hv.remove(), true); }
+
+/* Restore session (or saved owner token) */
+(async () => {
+  try { const d = await api('/api/session', null, 'GET'); setSession(d); }
+  catch (e) {
+    let t = null; try { t = localStorage.getItem('hsw_owner'); } catch (x) {}
+    if (t) { try { setSession(await api('/api/session/owner', {token: t})); } catch (x) {} }
+  }
+  const p = new URLSearchParams(location.search);
+  if (p.has('join') && !session) signin.showModal();
+  if (p.has('call')) document.querySelector('[data-call]')?.click();
+  if (p.has('owner') && !session?.owner) $('#ownerBtn').click();
+})();
+
+window.TBT = {ensureSession, get session() { return session; }};

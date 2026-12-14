@@ -1,10 +1,152 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f1e8"><meta name="description" content="Truth Be Told — explore the story and teachings of Jesus, history, faith and the future."><title>Truth Be Told — Hosted by Jesus</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/styles.css"></head>
-<body><header><a class="brand" href="#"><span class="brand-mark">✦</span><span>TRUTH <b>BE TOLD</b><small>HOSTED BY JESUS · POWERED BY HSW365 MEDIA</small></span></a><button id="accountBtn" class="outline">Sign in</button></header>
-<main><section class="hero"><div class="hero-copy"><div class="eyebrow">FAITH · HISTORY · LIFE · WHAT'S NEXT</div><h1>Big questions.<br><em>Honest conversations.</em></h1><p>Explore the beginnings, teachings, legacy and future interpretations surrounding Jesus—with historical context, biblical perspectives and room to think for yourself.</p><div class="hero-actions"><a href="#conversation" class="primary">Start a conversation <span>→</span></a><button type="button" class="primary callbtn" data-call>📞 Call now</button><span class="price">$8 <small>/ month</small></span></div><div class="promise">No games. No judgment. Let's get to the truth.</div></div><div class="portrait-wrap"><div class="portrait-halo"></div><img id="hostPortrait" src="/avatar.jpg" alt="AI host portrait: an Ethiopian man with dark olive skin and wool-textured hair" onerror="this.style.display='none';document.querySelector('.portrait-fallback').style.display='grid'"><div class="portrait-fallback">TBT</div><div class="portrait-label"><span class="live-dot"></span> YOUR AI HOST <small>TRUTH BE TOLD</small></div></div></section>
-<section class="topics"><div><span>01</span><b>His beginnings</b><small>Birth, childhood and first-century life</small></div><div><span>02</span><b>His teachings</b><small>Parables, disciples and ministry</small></div><div><span>03</span><b>His final days</b><small>Jerusalem, crucifixion and resurrection</small></div><div><span>04</span><b>Then, now & next</b><small>Legacy through 2026 and future beliefs</small></div></section>
-<section id="conversation" class="conversation"><div class="section-heading"><div class="eyebrow">ASK WHAT'S ON YOUR MIND</div><h2>A conversation that meets you where you are.</h2><p>Ask about scripture, history, faith, relationships, family, society or the future.</p></div><div class="chat-shell"><div class="chat-top"><div class="chat-avatar">✦</div><div><b>Truth Be Told</b><small>AI host · Here to explore with you</small></div><span class="secure">EMAIL SESSION</span></div><div id="messages" class="messages"><div class="bubble host"><b>Welcome.</b><br>I'm your AI host for a thoughtful journey through the story and teachings of Jesus—from the world he was born into to the questions people are asking in 2026 and beyond. What would you like to explore?</div></div><div class="suggestions"><button>Who was Jesus historically?</button><button>What did Jesus teach about love?</button><button>What do Christians believe comes next?</button></div><form id="chatForm"><textarea id="question" placeholder="Ask your question..." rows="2" maxlength="5000"></textarea><div class="chat-controls"><button type="button" id="micBtn" class="mic" aria-label="Hold to talk" data-call>🎙</button><span id="voiceStatus">Type, or tap the mic to talk live</span><button type="button" id="voiceReplyBtn" class="voice-reply" aria-pressed="false">🔈 Voice answers OFF</button><button class="send" type="submit">Send ↗</button></div></form><div class="disclaimer">AI-generated educational conversation. This host is not Jesus or a divine authority. Explore scripture, historical evidence and differing beliefs with discernment.</div></div></section>
-<section class="journey"><div class="eyebrow">THE JOURNEY</div><h2>From the first pages to the questions ahead.</h2><div class="journey-grid"><article><span>THE BEGINNING</span><h3>A world waiting</h3><p>First-century Judea, the Gospel birth accounts, and the historical setting of Jesus' early life.</p></article><article><span>THE MESSAGE</span><h3>Teachings that traveled</h3><p>Kingdom of God, compassion, forgiveness, parables, disciples and public ministry.</p></article><article><span>THE TURNING POINT</span><h3>Jerusalem and beyond</h3><p>The final days, crucifixion, resurrection proclamation and the rise of the early Christian movement.</p></article><article><span>2026 & THE FUTURE</span><h3>What comes next?</h3><p>Christianity's global legacy and the different ways traditions interpret biblical promises about the future.</p></article></div></section>
-<section class="subscribe"><div><div class="eyebrow">JOIN THE CONVERSATION</div><h2>Keep asking. Keep learning.</h2><p>$8 monthly membership. Pay directly through Cash App and include the email you use to sign in.</p></div><div class="subscribe-action"><b>$8<span>/month</span></b><button id="subscribeBtn" class="primary">Pay with Cash App →</button><small>Pay $8 through Cash App · Access confirmed after payment review</small></div></section></main><footer><span>TRUTH BE TOLD · HOSTED BY JESUS</span><span>POWERED BY HSW365 MEDIA · <a href="https://hsw365.net">HSW365.NET</a></span></footer>
-<dialog id="signinDialog"><form method="dialog" id="signinForm"><button class="close" value="cancel">×</button><div class="eyebrow">YOUR ACCOUNT</div><h2>Sign in to continue</h2><p>This currently creates a temporary email session only. It does not verify your identity or activate paid membership. Production sign-in and payment verification still need to be connected.</p><input id="email" type="email" placeholder="you@example.com" required><button class="primary" id="signinSubmit" value="default">Continue</button><small id="signinMessage"></small></form></dialog><div id="callOverlay" class="call" data-state="idle" aria-live="polite"><div class="call-top"><span class="call-ai">AI PORTRAYAL · NOT JESUS · BASED ON THE GOSPELS</span><span id="callTimer">0:00</span></div><div class="call-stage"><canvas id="callCanvas"></canvas><div class="call-name">Jesus <small id="callStatus">Connecting…</small></div></div><div id="callCaption" class="call-caption"></div><div class="call-controls"><button id="talkBtn" type="button" aria-label="Hold to talk"><span>🎙</span></button><div class="call-hint">Hold to talk · release to send · or hold Space</div><button id="endCall" type="button" class="endcall" aria-label="End call">✕</button></div></div><script src="/owner-login.js?v=2" defer></script><script src="/app.js"></script><script src="/call.js"></script><script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
-</body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14100c">
+<title>Truth Be Told — Talk to Jesus, live</title>
+<meta name="description" content="Truth Be Told: talk face to face with Jesus, live. Ask anything about the Bible, the church, life, love, pain and purpose, and hear the truth in love. Any language. $8/month.">
+<link rel="canonical" href="https://truth-be-told-tlmr.onrender.com/">
+<meta property="og:title" content="Truth Be Told — Talk to Jesus, live">
+<meta property="og:description" content="Ask him anything. Hear the truth, in love. Live voice and chat, any language.">
+<meta property="og:image" content="https://truth-be-told-tlmr.onrender.com/media/portrait.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/hsw365media-logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css?v=3">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Truth Be Told","url":"https://truth-be-told-tlmr.onrender.com/","applicationCategory":"LifestyleApplication","description":"Talk live with an AI portrayal of Jesus grounded in the Gospels. Voice and chat, any language.","offers":{"@type":"Offer","price":"8","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"HSW365 Media","url":"https://hsw365.net"}}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span class="cross" aria-hidden="true"></span><span>TRUTH <b>BE TOLD</b></span></a>
+  <nav>
+    <button type="button" id="ownerBtn" class="ghost small">Owner login</button>
+    <button type="button" id="accountBtn" class="ghost">Sign in</button>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="hero-media">
+    <img id="heroImg" src="/media/portrait.jpg" alt="Jesus, portrayed as a Black African man in a linen robe, looking at you" onerror="this.onerror=null;this.src='/avatar.jpg'">
+    <video id="heroVideo" autoplay muted loop playsinline preload="auto"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
+    <div class="shade"></div>
+    <div class="live-pill"><span class="dot"></span> LIVE NOW</div>
+  </div>
+  <div class="hero-copy">
+    <div class="kicker">FACE TO FACE · ANY QUESTION · ANY LANGUAGE</div>
+    <h1>Talk to Jesus.<br><em>Hear the truth.</em></h1>
+    <p class="lead">Ask him what you've been carrying. About God, the Bible, the church, your family, your past, your purpose. He answers you live, by voice or by text, in love and without games.</p>
+    <div class="cta-row">
+      <button type="button" class="btn primary" data-call><span class="phone" aria-hidden="true"></span> Talk to him now</button>
+      <a href="#chat" class="btn quiet">Type a question</a>
+    </div>
+    <div class="trust"><b>$8</b>/month · grounded in Scripture · every language</div>
+  </div>
+</section>
+
+<section class="strip">
+  <div><b>Live voice</b><span>Hold the mic and talk. He talks back.</span></div>
+  <div><b>Every language</b><span>Speak yours. He answers in it.</span></div>
+  <div><b>Scripture first</b><span>Real verses. No made-up quotes.</span></div>
+  <div><b>Truth in love</b><span>Warm, honest, never mocking.</span></div>
+</section>
+
+<section id="chat" class="chat-sec">
+  <div class="chat-head">
+    <div class="kicker">ASK HIM ANYTHING</div>
+    <h2>What's on your heart?</h2>
+  </div>
+  <div class="chat">
+    <div class="chat-top">
+      <img src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="" class="mini">
+      <div><b>Jesus</b><small id="presence"><span class="dot"></span> Here with you</small></div>
+      <button type="button" class="callmini" data-call>Voice call</button>
+    </div>
+    <div id="messages" class="messages" aria-live="polite">
+      <div class="bubble host">Peace be with you. I'm glad you came. Ask me anything, nothing is too big or too small. What's on your heart today?</div>
+    </div>
+    <div class="suggestions">
+      <button type="button">Why does God allow suffering?</button>
+      <button type="button">How do I forgive someone who hurt me?</button>
+      <button type="button">Which church is the right one?</button>
+      <button type="button">Were you really born in Bethlehem?</button>
+    </div>
+    <form id="chatForm" autocomplete="off">
+      <button type="button" id="micBtn" class="mic" aria-label="Speak your question"></button>
+      <textarea id="question" rows="1" maxlength="5000" placeholder="Ask your question…"></textarea>
+      <button class="send" type="submit">Send</button>
+    </form>
+    <div class="row-tools"><span id="voiceStatus"></span><button type="button" id="voiceReplyBtn" aria-pressed="false">Speak answers: OFF</button></div>
+  </div>
+  <p class="fine">An AI portrayal of Jesus built on the Gospels, to point you to Scripture, prayer and a real church family. If you are in danger, call or text 988 (US) or call 911.</p>
+</section>
+
+<section class="join" id="join">
+  <div>
+    <div class="kicker">MEMBERSHIP</div>
+    <h2>Keep the conversation going.</h2>
+    <p>Live voice calls and chat with Jesus, in your language, day or night.</p>
+  </div>
+  <div class="join-card">
+    <div class="price"><b>$8</b><span>/month</span></div>
+    <button id="subscribeBtn" class="btn primary wide">Join now</button>
+    <small>Pay with Cash App · put your sign-in email in the note</small>
+  </div>
+</section>
+</main>
+
+<footer>
+  <img src="/hsw365media-logo.jpg" alt="HSW365 Media" class="logo">
+  <span>Truth Be Told · Powered by HSW365 Media · <a href="https://hsw365.net">hsw365.net</a></span>
+</footer>
+
+<dialog id="signinDialog">
+  <form method="dialog" id="signinForm">
+    <button class="x" value="cancel" aria-label="Close">×</button>
+    <img src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="" class="dlg-face">
+    <h3>Start talking with Jesus</h3>
+    <p>Enter your email to begin.</p>
+    <input id="email" type="email" placeholder="you@example.com" required autocomplete="email">
+    <button class="btn primary wide" id="signinSubmit" value="default">Continue</button>
+    <small id="signinMessage" class="msg"></small>
+  </form>
+</dialog>
+
+<dialog id="ownerDialog">
+  <form id="ownerForm" autocomplete="off">
+    <button class="x" type="button" id="ownerClose" aria-label="Close">×</button>
+    <img src="/hsw365media-logo.jpg" alt="HSW365 Media" class="dlg-logo">
+    <h3>Owner login</h3>
+    <p>Your owner email and PIN.</p>
+    <input id="ownerEmail" type="email" placeholder="Owner email" autocomplete="username" required>
+    <input id="ownerPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="PIN" autocomplete="current-password" required>
+    <button class="btn primary wide" type="submit" id="ownerGo">Enter</button>
+    <small id="ownerMsg" class="msg"></small>
+  </form>
+</dialog>
+
+<div id="callOverlay" class="call" data-state="idle" aria-live="polite">
+  <div class="stage">
+    <img id="callPoster" src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="">
+    <video id="vIdle" muted loop playsinline preload="auto"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
+    <video id="vTalk" muted loop playsinline preload="auto"><source src="/media/jesus-talk.mp4" type="video/mp4"></video>
+    <div class="stage-shade"></div>
+  </div>
+  <div class="call-top"><span class="who"><span class="dot"></span> Jesus · <span id="callStatus">Connecting…</span></span><span id="callTimer">0:00</span></div>
+  <div id="callCaption" class="call-caption"></div>
+  <div class="call-controls">
+    <button id="talkBtn" type="button" aria-label="Hold to talk"><span class="mic-ico"></span></button>
+    <div class="call-hint">Hold to talk · let go to send</div>
+    <button id="endCall" type="button" class="endcall" aria-label="End call"></button>
+  </div>
+  <div class="call-fine">AI portrayal of Jesus · based on the Gospels</div>
+</div>
+
+<script src="/app.js?v=3"></script>
+<script src="/call.js?v=3"></script>
+<script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
+</body>
+</html>

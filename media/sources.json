@@ -1,0 +1,4 @@
+{
+  "note": "Media for the live avatar. The fetch-media workflow downloads each url into public/media/<name>, then removes the urls.",
+  "items": []
+}

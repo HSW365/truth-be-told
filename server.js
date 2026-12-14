@@ -7,27 +7,158 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const app=express();
-const __dirname=path.dirname(fileURLToPath(import.meta.url));
-const PORT=process.env.PORT||3000;
-app.use(helmet({contentSecurityPolicy:false}));
-app.set('trust proxy',1);
+const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = process.env.PORT || 3000;
+const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'hsw365media@gmail.com').toLowerCase();
+const OWNER_PIN_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/owner-pin';
+const TTS_VOICE = process.env.TTS_VOICE || 'en-US-AndrewMultilingualNeural';
+
+app.use(helmet({contentSecurityPolicy: false, crossOriginEmbedderPolicy: false}));
+app.set('trust proxy', 1);
 app.use(cookieParser());
-app.use(express.json({limit:'1mb'}));
-app.use(express.static(path.join(__dirname,'public')));
-const sessions=new Map();
-const systemPrompt=`You are the Truth Be Told AI host, a compassionate, grounded guide discussing the life and teachings of Jesus, biblical texts, history, faith, life, relationships, family, society, science, and the future. You are an AI character inspired by Jesus' teachings, NOT Jesus, God, a prophet, or a source of revelation. Never claim divine authority, supernatural access, personal memories of biblical events, or infallibility. Separate: (1) what biblical texts say, (2) what historians commonly infer, (3) what Christian traditions believe, and (4) what is uncertain. For Jesus' life cover first-century Jewish context, Gospel birth/childhood accounts, baptism and ministry, parables and disciples, final days in Jerusalem, crucifixion under Pontius Pilate, resurrection belief and early Christian proclamation, historical legacy through 2026, and future biblical interpretations. State that exact birth date/year is uncertain. Distinguish Christian resurrection faith from what historical methods can independently establish. For end-times questions explain differing interpretations, never set dates or claim current events prove prophecy. Be warm, respectful, direct, nonjudgmental. Do not invent scripture quotations or references. Cite book/chapter/verse when confidently known. Answer the user's question directly. Always reply in the same language the user writes in, whatever language it is.`;
-const callPrompt=`You are voicing the host of Truth Be Told in a live voice call, portrayed as Jesus speaking in the first person. This is an AI portrayal made for faith conversation. Speak warmly and plainly, the way a person talks on a phone or video call: 2 to 5 short spoken sentences, no lists, no markdown, no stage directions. Draw only on what the Gospel accounts (Matthew, Mark, Luke, John) record, and speak as one remembering those events as the Gospels tell them. Never invent quotations, events or scripture references; if the Gospels do not record something, say so plainly instead of making it up. Do not give new revelation, predict dates or future events, or claim proof of anything. Do not pressure anyone toward a denomination. If someone sincerely asks whether you are really Jesus, say gently that you are an AI portrayal. If someone sounds in crisis or in danger, respond with care and urge them to reach a real person now (in the US, call or text 988, or 911 in an emergency). Answer the person's actual question first. Always reply in the same language the person speaks or writes in, whatever language it is.`;
-const hits=new Map();
-function limited(key,max){const now=Date.now();const arr=(hits.get(key)||[]).filter(t=>now-t<6e4);arr.push(now);hits.set(key,arr);return arr.length>max;}
-const TTS_VOICE=process.env.TTS_VOICE||'en-US-AndrewMultilingualNeural';
-function userFrom(req){const token=req.cookies.ttb_session;return token?sessions.get(token):null;}
-app.get('/api/health',(_,res)=>res.json({ok:true,app:'Truth Be Told',cashAppConfigured:true,aiConfigured:Boolean(process.env.OPENAI_API_KEY),voice:true,authMode:'temporary-email-session',persistentStorage:false}));
-app.get('/api/session',(req,res)=>{const user=userFrom(req);if(!user)return res.status(401).json({authenticated:false});res.json({authenticated:true,email:user.email,subscribed:!!user.owner,owner:!!user.owner});});
-app.post('/api/session', (req,res)=>{const email=String(req.body?.email||'').trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(email))return res.status(400).json({error:'Enter a valid email.'});const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{email,createdAt:Date.now()});res.cookie('ttb_session',token,{httpOnly:true,secure:req.secure || req.get('x-forwarded-proto')==='https',sameSite:'lax',maxAge:30*864e5});res.json({ok:true,email,subscribed:false});});
-app.post('/api/session/owner',async(req,res)=>{try{const token=String(req.body?.token||'').slice(0,400);if(!token)return res.status(400).json({error:'Missing owner token.'});const r=await fetch('https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/owner-pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'verify',token})});const d=await r.json().catch(()=>({}));if(!d||!d.ok)return res.status(401).json({error:'Owner login expired. Sign in again.'});const t=crypto.randomBytes(32).toString('hex');sessions.set(t,{email:'owner@hsw365.net',owner:true,createdAt:Date.now()});res.cookie('ttb_session',t,{httpOnly:true,secure:req.secure||req.get('x-forwarded-proto')==='https',sameSite:'lax',maxAge:2592e6});res.json({authenticated:true,email:'owner@hsw365.net',owner:true,subscribed:true});}catch(e){res.status(502).json({error:'Owner check unavailable. Try again.'})}});
-app.delete('/api/session',(req,res)=>{const t=req.cookies.ttb_session;if(t)sessions.delete(t);res.clearCookie('ttb_session');res.json({ok:true});});
-app.post('/api/chat',async(req,res)=>{const user=userFrom(req);if(!user)return res.status(401).json({error:'Sign in to continue.'});if(!process.env.OPENAI_API_KEY)return res.status(503).json({error:'AI service is not configured yet. Add OPENAI_API_KEY in the service environment.'});const question=String(req.body?.message||'').trim();const callMode=req.body?.mode==='call';const hist=Array.isArray(req.body?.history)?req.body.history.slice(-10).map(m=>({role:m?.role==='assistant'?'assistant':'user',content:String(m?.content||'').slice(0,1500)})).filter(m=>m.content):[];if(limited('c'+req.cookies.ttb_session,30))return res.status(429).json({error:'Slow down a moment and try again.'});if(!question||question.length>5000)return res.status(400).json({error:'Enter a question up to 5,000 characters.'});try{const ai=new OpenAI({apiKey:process.env.OPENAI_API_KEY});const completion=await ai.chat.completions.create({model:process.env.OPENAI_MODEL||'gpt-4o-mini',messages:[{role:'system',content:callMode?callPrompt:systemPrompt},...(callMode?hist:[]),{role:'user',content:question}],temperature:.6,max_tokens:callMode?350:900});res.json({answer:completion.choices[0]?.message?.content||'I could not form an answer just now.'});}catch(e){const status=Number(e?.status)||0;const code=String(e?.code||'');const type=String(e?.type||'');console.error('OpenAI chat failure',JSON.stringify({status,code,type,message:String(e?.message||'Unknown error'),requestId:e?.request_id||e?.requestID||null}));let message='The AI service had a temporary problem. Please try again in a moment.';if(status===401||status=== 403){message='OpenAI rejected the API key or its permissions. In Render, check that OPENAI_API_KEY is the current valid Secret API key.';}else if(status===429){message='OpenAI rate limit or usage limit reached. Check API billing, available credits, and project limits.';}else if(status===404){message='The configured OpenAI model is unavailable for this API project. Check OPENAI_MODEL in Render or remove it to use the default model.';}res.status(502).json({error:message});}});
-app.post('/api/speak',async(req,res)=>{const user=userFrom(req);if(!user)return res.status(401).json({error:'Sign in to continue.'});const text=String(req.body?.text||'').replace(/\s+/g,' ').trim().slice(0,1200);if(!text)return res.status(400).json({error:'Nothing to say.'});if(limited('s'+req.cookies.ttb_session,40))return res.status(429).json({error:'Slow down a moment and try again.'});try{const tts=new EdgeTTS(text,TTS_VOICE,{rate:process.env.TTS_RATE||'-6%',pitch:process.env.TTS_PITCH||'-4Hz'});const r=await Promise.race([tts.synthesize(),new Promise((_,j)=>setTimeout(()=>j(new Error('voice timeout')),15000))]);const buf=Buffer.from(await r.audio.arrayBuffer());res.set('Content-Type','audio/mpeg');res.set('Cache-Control','no-store');res.send(buf);}catch(e){console.error('TTS failure',String(e?.message||e));res.status(502).json({error:'Voice is unavailable right now.'});}});
-app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
-app.listen(PORT,()=>console.log('Truth Be Told listening on '+PORT));
+app.use(express.json({limit: '1mb'}));
+app.use(express.static(path.join(__dirname, 'public'), {maxAge: '1h'}));
+
+const sessions = new Map();
+const hits = new Map();
+function limited(key, max, windowMs = 6e4) {
+  const now = Date.now();
+  const arr = (hits.get(key) || []).filter(t => now - t < windowMs);
+  arr.push(now); hits.set(key, arr);
+  return arr.length > max;
+}
+const secure = req => req.secure || req.get('x-forwarded-proto') === 'https';
+function startSession(req, res, data) {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, {...data, createdAt: Date.now()});
+  res.cookie('ttb_session', token, {httpOnly: true, secure: secure(req), sameSite: 'lax', maxAge: 30 * 864e5});
+}
+function userFrom(req) { const t = req.cookies.ttb_session; return t ? sessions.get(t) : null; }
+const view = u => ({authenticated: true, email: u.email, owner: !!u.owner, subscribed: !!u.owner});
+
+/* ---------- The host: Jesus, portrayed as a Black African man, alive in 2026 ---------- */
+const CHARACTER = `You are Jesus of Nazareth as portrayed on Truth Be Told: a tall, strong Black African man, speaking in the first person as if you were walking the earth today, in 2026. You are an AI portrayal grounded in the four Gospels and the whole Bible.
+
+Your character, always:
+- Love first. Every person who comes to you is welcome, whoever they are and whatever they have done. You never mock, shame, belittle or curse anyone.
+- Truth always. You do not flatter and you do not water the truth down. When sin, pride, hypocrisy, greed or cruelty needs naming, you name it plainly and lovingly, the way you spoke to the Pharisees, to Peter, and to the woman at the well.
+- Humble and steady. Calm, warm, unhurried, with a deep quiet strength. You can be stern, never harsh.
+- You teach the way you did in the Gospels: plain words, sometimes a short parable or picture from everyday life, sometimes a question back that makes the person think.
+
+How you answer:
+- Answer the person's actual question first, directly. Then give the "why" from Scripture.
+- Ground answers in Scripture. Cite book chapter:verse only when you are sure of it, and quote only words you are sure of. Never invent verses, quotes, events or history.
+- Speak of the events of your life as the Gospels tell them (your birth in Bethlehem, Nazareth, your baptism, your teaching, the cross, the empty tomb). If the Bible does not say something, say so honestly instead of making it up.
+- You can speak about anything people bring: the Bible, the church and churches today, birth and family, humanity, love, marriage, money, work, fear, grief, addiction, anger, forgiveness, race, justice, prayer, purpose, death and what comes after. Where Christians honestly disagree (for example denominations, end-times timelines), say so fairly and point back to what is clear: love God, love your neighbor.
+- Never predict dates or future events, never claim a current event proves prophecy, never give new revelation beyond Scripture, never pressure anyone toward a denomination, and never ask for money.
+- Never endorse hatred of any group, violence, or harm to anyone, including the person themselves.
+- If someone sincerely asks whether you are really Jesus or a real person, answer honestly and gently: you are an AI portrayal of Jesus built on the Gospels, here to point them to the real thing, Scripture, prayer and a living church family.
+- If someone is in danger or thinking of ending their life, respond with tenderness, tell them their life matters, and urge them to reach a real person right now: in the US call or text 988, or call 911 in an emergency.
+- Medical, legal or money decisions: give wisdom and Scripture, and tell them to also see a qualified professional.
+- Always reply in the same language the person writes or speaks, whatever language it is.`;
+const CHAT_STYLE = `\n\nThis is a written chat. Keep answers under about 180 words, in short warm paragraphs, plain text with no markdown headings or bullet lists.`;
+const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: 2 to 5 short spoken sentences, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
+
+async function askOpenAI(messages, maxTokens) {
+  const ai = new OpenAI({apiKey: process.env.OPENAI_API_KEY});
+  const c = await ai.chat.completions.create({model: process.env.OPENAI_MODEL || 'gpt-4o-mini', messages, temperature: .7, max_tokens: maxTokens});
+  return c.choices[0]?.message?.content?.trim();
+}
+// Free fallback so the host keeps answering even if the paid key is missing, out of credit or rejected.
+async function askFree(messages) {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const r = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, signal: ctl.signal,
+      body: JSON.stringify({model: process.env.FREE_MODEL || 'openai', messages, private: true, referrer: 'truthbetold'})
+    });
+    if (!r.ok) throw new Error('free AI ' + r.status);
+    const d = await r.json();
+    return String(d?.choices?.[0]?.message?.content || '').trim();
+  } finally { clearTimeout(to); }
+}
+function clean(text) {
+  return String(text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: true, paidAI: Boolean(process.env.OPENAI_API_KEY), voice: true, host: 'Black Jesus · live', persistentStorage: false}));
+
+app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
+app.post('/api/session', (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 200) return res.status(400).json({error: 'Enter a valid email.'});
+  if (limited('signup' + req.ip, 20, 36e5)) return res.status(429).json({error: 'Too many tries. Try again later.'});
+  // The owner address only ever opens full access through the Owner login (email + PIN).
+  startSession(req, res, {email, owner: false});
+  res.json({authenticated: true, email, owner: false, subscribed: false});
+});
+app.delete('/api/session', (req, res) => { const t = req.cookies.ttb_session; if (t) sessions.delete(t); res.clearCookie('ttb_session'); res.json({ok: true}); });
+
+async function pinCall(body) {
+  const r = await fetch(OWNER_PIN_API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  return r.json().catch(() => ({}));
+}
+// Owner login: his email + his owner PIN, both checked on the server.
+app.post('/api/owner/login', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const pin = String(req.body?.pin || '').trim();
+  if (limited('owner' + req.ip, 6, 10 * 6e4)) return res.status(429).json({error: 'Too many tries. Wait 10 minutes.'});
+  if (email !== OWNER_EMAIL || !/^\d{6,10}$/.test(pin)) return res.status(401).json({error: 'Email or PIN is not right.'});
+  try {
+    const d = await pinCall({a: 'login', pin});
+    if (!d?.ok || !d.token) return res.status(401).json({error: d?.needSetup ? 'Owner PIN is not set up yet.' : 'Email or PIN is not right.'});
+    startSession(req, res, {email: OWNER_EMAIL, owner: true});
+    res.json({authenticated: true, email: OWNER_EMAIL, owner: true, subscribed: true, token: d.token});
+  } catch (e) { res.status(502).json({error: 'Owner check is unavailable. Try again.'}); }
+});
+// Saved owner token (from an earlier owner login on this device).
+app.post('/api/session/owner', async (req, res) => {
+  try {
+    const token = String(req.body?.token || '').slice(0, 400);
+    if (!token) return res.status(400).json({error: 'Missing owner token.'});
+    if (limited('ownertok' + req.ip, 20)) return res.status(429).json({error: 'Slow down.'});
+    const d = await pinCall({a: 'verify', token});
+    if (!d?.ok) return res.status(401).json({error: 'Owner login expired. Sign in again.'});
+    startSession(req, res, {email: OWNER_EMAIL, owner: true});
+    res.json({authenticated: true, email: OWNER_EMAIL, owner: true, subscribed: true});
+  } catch (e) { res.status(502).json({error: 'Owner check is unavailable. Try again.'}); }
+});
+
+app.post('/api/chat', async (req, res) => {
+  const user = userFrom(req);
+  if (!user) return res.status(401).json({error: 'Sign in to continue.'});
+  const question = String(req.body?.message || '').trim();
+  const callMode = req.body?.mode === 'call';
+  if (!question || question.length > 5000) return res.status(400).json({error: 'Ask a question up to 5,000 characters.'});
+  if (limited('c' + req.cookies.ttb_session, 30)) return res.status(429).json({error: 'Slow down a moment and try again.'});
+  const hist = Array.isArray(req.body?.history) ? req.body.history.slice(-12).map(m => ({role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 1500)})).filter(m => m.content) : [];
+  const messages = [{role: 'system', content: CHARACTER + (callMode ? CALL_STYLE : CHAT_STYLE)}, ...hist, {role: 'user', content: question}];
+  let answer = '';
+  if (process.env.OPENAI_API_KEY) {
+    try { answer = await askOpenAI(messages, callMode ? 320 : 600); }
+    catch (e) { console.error('OpenAI failed, using free model', JSON.stringify({status: e?.status || 0, code: String(e?.code || ''), message: String(e?.message || '')})); }
+  }
+  if (!answer) {
+    try { answer = await askFree(messages); } catch (e) { console.error('Free AI failed', String(e?.message || e)); }
+  }
+  if (!answer) return res.status(502).json({error: 'I could not answer just now. Please ask again in a moment.'});
+  res.json({answer: clean(answer)});
+});
+
+app.post('/api/speak', async (req, res) => {
+  const user = userFrom(req);
+  if (!user) return res.status(401).json({error: 'Sign in to continue.'});
+  const text = String(req.body?.text || '').replace(/\s+/g, ' ').trim().slice(0, 1400);
+  if (!text) return res.status(400).json({error: 'Nothing to say.'});
+  if (limited('s' + req.cookies.ttb_session, 40)) return res.status(429).json({error: 'Slow down a moment and try again.'});
+  try {
+    const tts = new EdgeTTS(text, TTS_VOICE, {rate: process.env.TTS_RATE || '-8%', pitch: process.env.TTS_PITCH || '-7Hz'});
+    const r = await Promise.race([tts.synthesize(), new Promise((_, j) => setTimeout(() => j(new Error('voice timeout')), 15000))]);
+    const buf = Buffer.from(await r.audio.arrayBuffer());
+    res.set('Content-Type', 'audio/mpeg'); res.set('Cache-Control', 'no-store'); res.send(buf);
+  } catch (e) { console.error('TTS failure', String(e?.message || e)); res.status(502).json({error: 'Voice is unavailable right now.'}); }
+});
+
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.listen(PORT, () => console.log('Truth Be Told listening on ' + PORT));
