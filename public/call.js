@@ -18,7 +18,8 @@
   function stopSpeaking() { if (player) { try { player.pause(); } catch (e) {} player = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
   async function speak(text) {
     stopSpeaking(); setState('speaking', 'Speaking'); capEl.textContent = text;
-    const done = () => { if (state === 'speaking') setState('idle', 'Listening for you'); };
+    const done = () => { clearTimeout(safety); if (state === 'speaking') setState('idle', 'Listening for you'); };
+    const safety = setTimeout(done, 4000 + text.split(/\s+/).length * 450); // never stay stuck on "Speaking"
     try {
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 26000);
       const r = await fetch('/api/speak', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify({text}), signal: ctl.signal});
