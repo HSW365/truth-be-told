@@ -100,15 +100,30 @@ qBox.addEventListener('input', () => { qBox.style.height = 'auto'; qBox.style.he
 qBox.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
 $('#chatForm').onsubmit = e => { e.preventDefault(); const q = qBox.value; qBox.value = ''; qBox.style.height = 'auto'; ask(q); };
 
-$('#micBtn').onclick = () => {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { $('#voiceStatus').textContent = 'Voice typing needs Chrome, Edge or Safari.'; return; }
-  const rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true;
-  const btn = $('#micBtn'); btn.classList.add('on'); $('#voiceStatus').textContent = 'Listening…';
-  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; qBox.value = t; };
-  rec.onerror = () => { $('#voiceStatus').textContent = 'Microphone unavailable.'; };
-  rec.onend = () => { btn.classList.remove('on'); $('#voiceStatus').textContent = ''; if (qBox.value.trim()) $('#chatForm').requestSubmit(); };
-  rec.start();
+let chatRecording=null;
+$('#micBtn').onclick=async()=>{
+  if(!await ensureSession(()=>$('#micBtn').click()))return;
+  const btn=$('#micBtn'),status=$('#voiceStatus');
+  if(chatRecording){chatRecording.stop();return;}
+  if(window.TBTRecorder?.supported()){
+    btn.classList.add('on');status.textContent='Allow microphone access…';
+    const clear=()=>{chatRecording=null;btn.classList.remove('on');};
+    chatRecording=window.TBTRecorder.record({
+      onReady:()=>status.textContent='Listening… tap mic again to send',
+      onProcessing:()=>status.textContent='Transcribing…',
+      onText:q=>{clear();status.textContent='';qBox.value=q;$('#chatForm').requestSubmit();},
+      onEmpty:()=>{clear();status.textContent='No speech heard. Try again.';},
+      onError:e=>{clear();status.textContent=e?.name==='NotAllowedError'?'Allow microphone access in Safari or browser settings.':e?.message||'Microphone unavailable.';}
+    });return;
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){status.textContent='Open this site in Safari or Chrome to use the microphone.';return;}
+  const rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;
+  btn.classList.add('on');status.textContent='Listening…';chatRecording=rec;
+  rec.onresult=e=>{qBox.value=Array.from(e.results).map(r=>r[0].transcript).join(' ');};
+  rec.onerror=()=>{status.textContent='Microphone unavailable.';};
+  rec.onend=()=>{chatRecording=null;btn.classList.remove('on');if(qBox.value.trim())$('#chatForm').requestSubmit();};
+  try{rec.start();}catch{chatRecording=null;btn.classList.remove('on');status.textContent='Microphone unavailable.';}
 };
 async function speakOut(text) {
   try {

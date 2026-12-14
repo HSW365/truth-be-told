@@ -28,7 +28,7 @@
   }
   if(handsButton)handsButton.onclick=()=>{
     if(handsFree){setHandsFree(false);return;}
-    if(!(window.SpeechRecognition||window.webkitSpeechRecognition)){capEl.textContent='This browser can’t use the mic here. Type your comment instead.';return;}
+    if(!window.TBTRecorder?.supported()&&!(window.SpeechRecognition||window.webkitSpeechRecognition)){capEl.textContent='This browser can’t use the mic here. Type your comment instead.';return;}
     setHandsFree(true);liveFace?.unlock();
     if(state==='idle'&&!busy&&!rec)startTalk(true);
   };
@@ -126,6 +126,23 @@
   $('#liveForm').onsubmit = e => { e.preventDefault(); const q = input.value; input.value = ''; ask(q); };
 
   function startTalk(automatic=false) {
+    if(window.TBTRecorder?.supported()){
+      if(rec||busy||!overlay.classList.contains('on'))return;
+      clearTimeout(greetingTimeout);clearTimeout(autoMicTimer);stopSpeaking();heard='';
+      autoRecognition=automatic;
+      setState('listening','Allow microphone access…');capEl.textContent='';
+      let recording;
+      const clear=()=>{if(rec!==recording)return false;rec=null;autoRecognition=false;talkBtn.classList.remove('held');return overlay.classList.contains('on');};
+      recording=window.TBTRecorder.record({automatic,
+        onReady:()=>{if(rec===recording){setState('listening','Listening to you…');talkBtn.classList.add('held');}},
+        onProcessing:()=>{if(rec===recording){setState('thinking','Transcribing your question…');talkBtn.classList.remove('held');}},
+        onText:q=>{if(clear()){input.value='';emptyTurns=0;ask(q);}},
+        onEmpty:()=>{if(clear()){setState('idle','Live · listening');capEl.textContent='No speech heard. Try the microphone again.';if(handsFree&&++emptyTurns<3)resumeHandsFree();else setHandsFree(false);}},
+        onError:e=>{if(clear()){setHandsFree(false);setState('idle','Live · listening');capEl.textContent=e?.name==='NotAllowedError'?'Allow microphone access in your browser, or open this site in Safari.':(e?.message||'Microphone unavailable.');}}
+      });
+      rec=recording;return;
+    }
+
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { setHandsFree(false);capEl.textContent = 'This browser can’t use the mic here. Type your comment instead.'; return; }
     if(rec||busy||!overlay.classList.contains('on'))return;
@@ -173,8 +190,19 @@
   }
   function endCall() { setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
 
-  talkBtn.addEventListener('pointerdown', e => { e.preventDefault(); try { talkBtn.setPointerCapture(e.pointerId); } catch (x) {} talkBtn.classList.add('held');setHandsFree(false);startTalk(); });
-  ['pointerup', 'pointercancel'].forEach(ev => talkBtn.addEventListener(ev, () => { talkBtn.classList.remove('held'); endTalk(); }));
+  let pressStart=0,pressWasActive=false;
+  talkBtn.addEventListener('pointerdown',e=>{
+    e.preventDefault();pressStart=performance.now();pressWasActive=!!rec;
+    try{talkBtn.setPointerCapture(e.pointerId);}catch{}
+    if(rec){if(autoRecognition){setHandsFree(false);startTalk();}else endTalk();return;}
+    setHandsFree(false);talkBtn.classList.add('held');startTalk();
+  });
+  talkBtn.addEventListener('pointerup',()=>{
+    if(!pressWasActive&&performance.now()-pressStart>450)endTalk();
+    if(!rec)talkBtn.classList.remove('held');
+  });
+  talkBtn.addEventListener('pointercancel',()=>{if(rec&&!autoRecognition)endTalk();});
+  talkBtn.addEventListener('click',e=>{if(e.detail===0){if(rec)endTalk();else{setHandsFree(false);startTalk();}}});
   talkBtn.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('keydown', e => { if (overlay.classList.contains('on') && e.key === 'Escape') endCall(); });
   $('#endCall').onclick = endCall;

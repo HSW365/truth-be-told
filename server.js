@@ -337,6 +337,21 @@ app.post('/api/refund', async (req, res) => {
   catch (e) { res.status(502).json({error: 'Try again.'}); }
 });
 
+// Microphone recordings are forwarded to the authenticated iRUN AI gateway only.
+app.post('/api/transcribe', express.raw({type:'application/octet-stream',limit:'2mb'}), async (req,res)=>{
+  const user=userFrom(req);
+  if(!user)return res.status(401).json({error:'Sign in to continue.'});
+  if(!QUOTA_SECRET)return res.status(503).json({error:'Voice input is temporarily unavailable.'});
+  if(limited('mic:'+user.email,15))return res.status(429).json({error:'Too many recordings. Try again in a minute.'});
+  const mime=String(req.get('X-Audio-Type')||'').split(';')[0].toLowerCase();
+  if(!['audio/webm','audio/mp4','video/mp4','audio/ogg','audio/wav','audio/mpeg','audio/x-m4a'].includes(mime)||!Buffer.isBuffer(req.body)||req.body.length<100)return res.status(400).json({error:'No microphone audio was recorded. Try again.'});
+  try{
+    const r=await fetch(IRUN_GATEWAY,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+QUOTA_SECRET},body:JSON.stringify({action:'transcribe',mime,audio:req.body.toString('base64')}),signal:AbortSignal.timeout(22000)});
+    const d=await r.json();
+    if(!r.ok)return res.status(502).json({error:'Could not hear that recording. Please try again.'});
+    return res.json({text:String(d.text||'').trim()});
+  }catch(e){return res.status(503).json({error:'Voice input temporarily unavailable. Please try again.'});}
+});
 app.post('/api/speak', async (req, res) => {
   const user = userFrom(req);
   if (!user) return res.status(401).json({error: 'Sign in to continue.'});
