@@ -172,3 +172,8 @@ dialog form{position:relative}
 
 /* Keep the approved portrait visible throughout the voice conversation. */
 .hero-media img,.stage img{object-position:center 34%}
+
+/* iRUN real-time portrait animation, aligned exactly with the original poster. */
+#liveFaceCanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 34%;opacity:0;pointer-events:none}
+#liveFaceCanvas.active{opacity:1}
+@media(min-width:761px){#liveFaceCanvas{left:50%;right:auto;width:min(100vw,56.25vh);transform:translateX(-50%);object-fit:cover;object-position:center 34%}}
