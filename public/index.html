@@ -15,7 +15,7 @@
 <link rel="icon" href="/hsw365media-logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=4">
+<link rel="stylesheet" href="/styles.css?v=5">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Truth Be Told","url":"https://truth-be-told-tlmr.onrender.com/","applicationCategory":"LifestyleApplication","description":"Talk live with an AI portrayal of Jesus grounded in the Gospels. Voice and chat, any language.","offers":{"@type":"Offer","price":"8","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"HSW365 Media","url":"https://hsw365.net"}}</script>
 </head>
 <body>
@@ -40,7 +40,7 @@
     <h1>Talk to Jesus.<br><em>Hear the truth.</em></h1>
     <p class="lead">Ask him what you've been carrying. About God, the Bible, the church, your family, your past, your purpose. He answers you live, by voice or by text, in love and without games.</p>
     <div class="cta-row">
-      <button type="button" class="btn primary" data-call><span class="phone" aria-hidden="true"></span> Talk to him now</button>
+      <button type="button" class="btn primary" data-call><span class="phone" aria-hidden="true"></span> Join his live</button>
       <a href="#chat" class="btn quiet">Type a question</a>
     </div>
     <div class="trust"><b>$8</b>/month · grounded in Scripture · every language</div>
@@ -63,7 +63,7 @@
     <div class="chat-top">
       <img src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="" class="mini">
       <div><b>Jesus</b><small id="presence"><span class="dot"></span> Here with you</small></div>
-      <button type="button" class="callmini" data-call>Voice call</button>
+      <button type="button" class="callmini" data-call>Go live</button>
     </div>
     <div id="messages" class="messages" aria-live="polite">
       <div class="bubble host">Peace be with you. I'm glad you came. Ask me anything, nothing is too big or too small. What's on your heart today?</div>
@@ -128,25 +128,34 @@
   </form>
 </dialog>
 
-<div id="callOverlay" class="call" data-state="idle" aria-live="polite">
+<div id="callOverlay" class="call live" data-state="idle" aria-live="polite">
   <div class="stage">
     <img id="callPoster" src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="">
     <video id="vIdle" muted loop playsinline preload="auto"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
     <video id="vTalk" muted loop playsinline preload="auto"><source src="/media/jesus-talk.mp4" type="video/mp4"></video>
     <div class="stage-shade"></div>
   </div>
-  <div class="call-top"><span class="who"><span class="dot"></span> Jesus · <span id="callStatus">Connecting…</span></span><span id="callTimer">0:00</span></div>
-  <div id="callCaption" class="call-caption"></div>
-  <div class="call-controls">
-    <button id="talkBtn" type="button" aria-label="Hold to talk"><span class="mic-ico"></span></button>
-    <div class="call-hint">Hold to talk · let go to send</div>
-    <button id="endCall" type="button" class="endcall" aria-label="End call"></button>
+  <div class="live-top">
+    <div class="live-who">
+      <img src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="">
+      <div><b>truthbetold <span class="verified" aria-hidden="true"></span></b><small id="callStatus">Connecting…</small></div>
+    </div>
+    <span class="live-badge">LIVE</span><span id="callTimer" class="live-time">0:00</span>
+    <button id="endCall" type="button" class="live-x" aria-label="Leave live">×</button>
   </div>
-  <div class="call-fine">AI portrayal of Jesus · based on the Gospels</div>
+  <div id="liveFeed" class="live-feed" aria-live="polite"></div>
+  <div id="callCaption" class="live-caption"></div>
+  <div id="hearts" class="hearts" aria-hidden="true"></div>
+  <form id="liveForm" class="live-bar" autocomplete="off">
+    <input id="liveInput" placeholder="Ask Jesus anything…" maxlength="600" enterkeyhint="send">
+    <button id="talkBtn" type="button" class="live-mic" aria-label="Hold to talk"><span class="mic-ico"></span></button>
+    <button id="heartBtn" type="button" class="live-heart" aria-label="Send a heart"></button>
+  </form>
+  <div class="call-fine">AI portrayal of Jesus · based on the Gospels · type or hold the mic</div>
 </div>
 
 <script src="/app.js?v=6"></script>
-<script src="/call.js?v=6"></script>
+<script src="/call.js?v=7"></script>
 <script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
 </body>
 </html>
