@@ -15,7 +15,7 @@ function setSession(d) {
   $('#accountBtn').textContent = d.owner ? 'Owner · full access' : 'Signed in';
   $('#ownerBtn').textContent = d.owner ? 'Owner ✓' : 'Owner login';
   if (d.owner) { const sb = $('#subscribeBtn'); if (sb) { sb.textContent = 'Owner: full access'; sb.disabled = true; } addMembersBtn(); }
-  if (d.plansOn) loadPlans();
+  loadPlans();
 }
 async function ensureSession(next) {
   if (session) return true;
@@ -81,9 +81,12 @@ async function freeFromBrowser(messages) {
 }
 let lastQuota = null;
 function quotaText(q) {
-  if (!q || q.dailyCap == null) return '';
+  if (!q) return '';
+  if (q.plan === 'unlimited' || q.unlimited) return 'Unlimited credits';
+  if (q.monthlyCap == null) return '';
   if (q.usedCredit) return 'Used 1 extra question · ' + q.credits + ' left';
-  return q.leftToday + ' question' + (q.leftToday === 1 ? '' : 's') + ' left today' + (q.credits ? ' · +' + q.credits + ' extra' : '');
+  const left = Math.max(0, q.monthlyCap - q.usedMonth);
+  return left.toLocaleString() + ' credits left this month' + (q.credits ? ' · +' + q.credits + ' extra' : '');
 }
 function showQuota(q) {
   lastQuota = q; const t = quotaText(q);
@@ -200,7 +203,7 @@ $('#grantForm').onsubmit = async e => {
   try {
     const d = await api('/api/owner/grant', {email: $('#grantEmail').value, plan: $('#grantPlan').value, credits: $('#grantCredits').value});
     const name = (plansData?.plans || []).find(p => p.id === d.plan)?.name || d.plan;
-    $('#grantMsg').textContent = 'Done: ' + name + (d.planUntil ? ' until ' + new Date(d.planUntil).toLocaleDateString() : '') + ' · ' + d.leftToday + ' left today · ' + d.credits + ' extra.';
+    $('#grantMsg').textContent = 'Done: ' + name + (d.planUntil ? ' until ' + new Date(d.planUntil).toLocaleDateString() : '') + ' · ' + (d.plan === 'unlimited' ? 'Unlimited credits' : Math.max(0, d.monthlyCap - d.usedMonth) + ' monthly credits left') + ' · ' + d.credits + ' extra.';
   } catch (err) { $('#grantMsg').textContent = err.message; }
 };
 
@@ -215,6 +218,7 @@ if (hv) { const on = () => hv.classList.add('on'); hv.addEventListener('playing'
     let t = null; try { t = localStorage.getItem('hsw_owner'); } catch (x) {}
     if (t) { try { setSession(await api('/api/session/owner', {token: t})); } catch (x) {} }
   }
+  await loadPlans();
   const p = new URLSearchParams(location.search);
   if (previewMode && session && !session.plansOn) { try { setSession(await api('/api/preview', {})); } catch (e) {} }
   if (p.has('join') && !session) signin.showModal();
