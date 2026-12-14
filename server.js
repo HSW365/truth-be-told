@@ -152,6 +152,9 @@ function clean(text) {
   return String(text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/^Jesus:\s*/i, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// Public, non-sensitive readiness check for the static entry page.
+app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
+
 app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: true, paidAI: Boolean(process.env.OPENAI_API_KEY), voice: true, host: 'Black Jesus · live', persistentStorage: false}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
