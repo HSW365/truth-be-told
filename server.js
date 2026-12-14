@@ -20,7 +20,17 @@ app.use(cookieParser());
 app.use(express.json({limit: '1mb'}));
 app.use(express.static(path.join(__dirname, 'public'), {maxAge: '1h'}));
 
-const sessions = new Map();
+// Signed session cookies: survive restarts and sleeps on the free plan.
+const SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update('tbt:' + (process.env.RENDER_SERVICE_ID || 'local')).digest('hex');
+const b64 = s => Buffer.from(s).toString('base64url');
+const sign = data => { const p = b64(JSON.stringify(data)); return p + '.' + crypto.createHmac('sha256', SECRET).update(p).digest('base64url'); };
+function unsign(tok) {
+  const [p, sig] = String(tok || '').split('.');
+  if (!p || !sig) return null;
+  const good = crypto.createHmac('sha256', SECRET).update(p).digest('base64url');
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  try { const d = JSON.parse(Buffer.from(p, 'base64url').toString()); return d.exp > Date.now() ? d : null; } catch (e) { return null; }
+}
 const hits = new Map();
 function limited(key, max, windowMs = 6e4) {
   const now = Date.now();
@@ -30,11 +40,10 @@ function limited(key, max, windowMs = 6e4) {
 }
 const secure = req => req.secure || req.get('x-forwarded-proto') === 'https';
 function startSession(req, res, data) {
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, {...data, createdAt: Date.now()});
+  const token = sign({...data, exp: Date.now() + 30 * 864e5});
   res.cookie('ttb_session', token, {httpOnly: true, secure: secure(req), sameSite: 'lax', maxAge: 30 * 864e5});
 }
-function userFrom(req) { const t = req.cookies.ttb_session; return t ? sessions.get(t) : null; }
+function userFrom(req) { return unsign(req.cookies.ttb_session); }
 const view = u => ({authenticated: true, email: u.email, owner: !!u.owner, subscribed: !!u.owner});
 
 /* ---------- The host: Jesus, portrayed as a Black African man, alive in 2026 ---------- */
@@ -75,11 +84,25 @@ async function postJSON(url, body, ms = 40000) {
     try { const d = JSON.parse(text); return String(d?.choices?.[0]?.message?.content || d?.content || '').trim(); } catch (e) { return text.trim(); }
   } finally { clearTimeout(to); }
 }
+function toGetUrl(messages, model) {
+  const sys = messages.find(m => m.role === 'system')?.content || '';
+  const convo = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Person: ' : 'Jesus: ') + m.content).join('\n');
+  const prompt = convo + '\nJesus:';
+  return 'https://text.pollinations.ai/' + encodeURIComponent(prompt) + '?model=' + model + '&private=true&referrer=truthbetold&system=' + encodeURIComponent(sys);
+}
+async function getText(url, ms = 40000) {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, {headers: {'User-Agent': 'Mozilla/5.0 (TruthBeTold)'}, signal: ctl.signal});
+    if (!r.ok) throw new Error('GET ' + r.status);
+    return (await r.text()).trim();
+  } finally { clearTimeout(to); }
+}
 async function askFree(messages) {
   const tries = [
+    () => getText(toGetUrl(messages, 'openai')),
     () => postJSON('https://text.pollinations.ai/openai', {model: 'openai', messages, private: true, referrer: 'truthbetold'}),
-    () => postJSON('https://text.pollinations.ai/', {model: 'openai', messages, private: true, referrer: 'truthbetold'}),
-    () => postJSON('https://text.pollinations.ai/', {model: 'mistral', messages, private: true, referrer: 'truthbetold'})
+    () => getText(toGetUrl(messages, 'mistral'))
   ];
   for (const t of tries) {
     try { const a = await t(); if (a && !/^\s*[{<]/.test(a)) return a; } catch (e) { console.error('Free AI try failed', String(e?.message || e)); }
@@ -87,7 +110,7 @@ async function askFree(messages) {
   return '';
 }
 function clean(text) {
-  return String(text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  return String(text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/^Jesus:\s*/i, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: true, paidAI: Boolean(process.env.OPENAI_API_KEY), voice: true, host: 'Black Jesus · live', persistentStorage: false}));
@@ -101,7 +124,7 @@ app.post('/api/session', (req, res) => {
   startSession(req, res, {email, owner: false});
   res.json({authenticated: true, email, owner: false, subscribed: false});
 });
-app.delete('/api/session', (req, res) => { const t = req.cookies.ttb_session; if (t) sessions.delete(t); res.clearCookie('ttb_session'); res.json({ok: true}); });
+app.delete('/api/session', (req, res) => { res.clearCookie('ttb_session'); res.json({ok: true}); });
 
 async function pinCall(body) {
   const r = await fetch(OWNER_PIN_API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});

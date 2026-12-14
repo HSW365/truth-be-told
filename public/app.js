@@ -53,22 +53,22 @@ $('#ownerForm').onsubmit = async e => {
 
 /* Ask the host: server first (paid model, then free model); if the server can't reach a model, the browser asks the free model directly */
 async function freeFromBrowser(messages) {
-  const bodies = [['https://text.pollinations.ai/openai', {model: 'openai', messages, private: true, referrer: 'truthbetold'}], ['https://text.pollinations.ai/', {model: 'openai', messages, private: true, referrer: 'truthbetold'}]];
-  for (const [url, body] of bodies) {
+  const sys = messages.find(m => m.role === 'system')?.content || '';
+  const convo = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Person: ' : 'Jesus: ') + m.content).join('\n') + '\nJesus:';
+  for (const model of ['openai', 'mistral']) {
     try {
-      const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const url = 'https://text.pollinations.ai/' + encodeURIComponent(convo) + '?model=' + model + '&private=true&referrer=truthbetold&system=' + encodeURIComponent(sys);
+      const r = await fetch(url);
       if (!r.ok) continue;
-      const t = await r.text(); let out = t;
-      try { const d = JSON.parse(t); out = d?.choices?.[0]?.message?.content || ''; } catch (e) {}
-      out = String(out).replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').trim();
-      if (out) return out;
+      const out = (await r.text()).replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/^Jesus:\s*/, '').trim();
+      if (out && !/^[{<]/.test(out)) return out;
     } catch (e) {}
   }
   throw new Error('I could not answer just now. Please ask again in a moment.');
 }
 async function askHost(message, history, mode) {
   const d = await api('/api/chat', {message, history, mode});
-  if (d.answer) return d.answer;
+  if (d.answer && d.answer.trim()) return d.answer;
   if (d.clientFallback && d.messages) return freeFromBrowser(d.messages);
   throw new Error('I could not answer just now. Please ask again in a moment.');
 }
