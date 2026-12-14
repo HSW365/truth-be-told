@@ -1,33 +1,4 @@
 {
   "note": "Media for the live avatar. The fetch-media workflow downloads each url into public/media/<name>, then removes the urls.",
-  "items": [
-    {
-      "name": "jesus-idle.mp4",
-      "kind": "loop",
-      "url": "https://elevenlabsusercontent.com/database/workspace/17a8dfae70dd4c769afebbf218201640/content_generation/eDQnokA7YmTcMn98fAi0/DxqdKESjGiAuo2vV9IF5/content.mp4?response-content-disposition=attachment%3B%20filename%3D%22ElevenLabs_video_google-veo-3-1-lite_The%20man%20in%20the%20_2026-12-14T14%3A19%3A36.mp4%22%3B%20filename%2A%3DUTF-8%27%27ElevenLabs_video_google-veo-3-1-lite_The%2520man%2520in%2520the%2520_2026-12-14T14%253A19%253A36.mp4&Expires=1797267600&KeyName=assets-cdn-key-1&Signature=-TODqyTKKOrkE6TZOoDT8Cy5hyU="
-    },
-    {
-      "name": "jesus-talk.mp4",
-      "kind": "loop",
-      "url": "https://elevenlabsusercontent.com/database/workspace/17a8dfae70dd4c769afebbf218201640/content_generation/RQBSorTJXL6zk2UVCCDr/IOPyn02tadL4bZRzpL0m/content.mp4?response-content-disposition=attachment%3B%20filename%3D%22ElevenLabs_video_google-veo-3-1-lite_The%20man%20in%20the%20_2026-12-14T14%3A21%3A01.mp4%22%3B%20filename%2A%3DUTF-8%27%27ElevenLabs_video_google-veo-3-1-lite_The%2520man%2520in%2520the%2520_2026-12-14T14%253A21%253A01.mp4&Expires=1797267600&KeyName=assets-cdn-key-1&Signature=EYM7MdbfE5kMEmpK9HaVtLyhEHs="
-    },
-    {
-      "name": "jesus-talk-full.mp4",
-      "kind": "file",
-      "dir": "promo/raw",
-      "url": "https://elevenlabsusercontent.com/database/workspace/17a8dfae70dd4c769afebbf218201640/content_generation/RQBSorTJXL6zk2UVCCDr/IOPyn02tadL4bZRzpL0m/content.mp4?response-content-disposition=attachment%3B%20filename%3D%22ElevenLabs_video_google-veo-3-1-lite_The%20man%20in%20the%20_2026-12-14T14%3A21%3A01.mp4%22%3B%20filename%2A%3DUTF-8%27%27ElevenLabs_video_google-veo-3-1-lite_The%2520man%2520in%2520the%2520_2026-12-14T14%253A21%253A01.mp4&Expires=1797267600&KeyName=assets-cdn-key-1&Signature=EYM7MdbfE5kMEmpK9HaVtLyhEHs="
-    },
-    {
-      "name": "cold-open.mp4",
-      "kind": "file",
-      "dir": "promo/raw",
-      "url": "https://elevenlabsusercontent.com/database/workspace/17a8dfae70dd4c769afebbf218201640/content_generation/seeKiqFRlO09NxAd608z/9yAqMKQIOqmTkR1YiPUD/content.mp4?response-content-disposition=attachment%3B%20filename%3D%22ElevenLabs_video_google-veo-3-1-lite_Handheld%20phone-_2026-12-14T14%3A19%3A33.mp4%22%3B%20filename%2A%3DUTF-8%27%27ElevenLabs_video_google-veo-3-1-lite_Handheld%2520phone-_2026-12-14T14%253A19%253A33.mp4&Expires=1797267600&KeyName=assets-cdn-key-1&Signature=hNHDQK4CZ4kctEkdY0CRXo__LaE="
-    },
-    {
-      "name": "reaction.mp4",
-      "kind": "file",
-      "dir": "promo/raw",
-      "url": "https://elevenlabsusercontent.com/database/workspace/17a8dfae70dd4c769afebbf218201640/content_generation/fVUJB3cAj1f4daNrRSLw/hgdhlDb3TGjIIc41tpnp/content.mp4?response-content-disposition=attachment%3B%20filename%3D%22ElevenLabs_video_google-veo-3-1-lite_Handheld%20phone-_2026-12-14T14%3A19%3A11.mp4%22%3B%20filename%2A%3DUTF-8%27%27ElevenLabs_video_google-veo-3-1-lite_Handheld%2520phone-_2026-12-14T14%253A19%253A11.mp4&Expires=1797267600&KeyName=assets-cdn-key-1&Signature=Btiod5L7JMFeAoBeslVhICZSXhc="
-    }
-  ]
+  "items": []
 }
