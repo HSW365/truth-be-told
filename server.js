@@ -29,6 +29,16 @@ const TTS_VOICE = process.env.TTS_VOICE || 'en-US-AndrewMultilingualNeural';
 
 app.use(helmet({contentSecurityPolicy: false, crossOriginEmbedderPolicy: false}));
 app.set('trust proxy', 1);
+// Keep the previously shared public link usable when that deployment lacks its server credential.
+app.use((req,res,next)=>{
+  if(!QUOTA_SECRET && req.hostname==='truth-be-told-q6na.onrender.com' && (req.method==='GET'||req.method==='HEAD') && (req.path==='/'||req.path==='/index.html')){
+    const target=new URL('https://truth-be-told-tlmr.onrender.com/');
+    target.search=new URL(req.originalUrl,'https://truth-be-told-q6na.onrender.com').search;
+    res.set('Cache-Control','no-store');
+    return res.redirect(302,target.toString());
+  }
+  next();
+});
 app.use(cookieParser());
 app.use(express.json({limit: '1mb'}));
 app.use(express.static(path.join(__dirname, 'public'), {maxAge: '1h', setHeaders: (res, f) => { if (f.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); }}));
