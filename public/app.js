@@ -55,30 +55,6 @@ $('#ownerForm').onsubmit = async e => {
 
 /* Ask the host: server first (paid model, then free model); if the server can't reach a model, the browser asks the free model directly */
 function tidy(t) { return String(t || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/^Jesus:\s*/, '').trim(); }
-async function freeFromBrowser(messages) {
-  try {
-    const r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({model: 'openai', messages, private: true, referrer: 'truthbetold'})});
-    if (r.ok) {
-      const raw = await r.text(); let out = raw;
-      try { const j = JSON.parse(raw); out = j?.choices?.[0]?.message?.content || j?.content || ''; } catch (e) {}
-      out = tidy(out); if (out && !/^[{<]/.test(out)) return out;
-    }
-  } catch (e) {}
-  const full = messages.find(m => m.role === 'system')?.content || '';
-  const sys = full.length > 3800 ? full.slice(0, full.indexOf('MY WHOLE LIFE') > 0 ? full.indexOf('MY WHOLE LIFE') : 3800) + ' Speak of your life only as the Gospels tell it; if Scripture is silent, say so. Talk like a real person, warm and present. Reply in the person\'s language.' : full;
-  const convo = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Person: ' : 'Jesus: ') + m.content.slice(0, 700)).join('\n') + '\n(Reply as Jesus himself, in the first person: I, me, my Father. Never speak about Jesus in the third person. Never make anything up.)\nJesus:';
-  for (const model of ['openai', 'openai', 'mistral']) {
-    if (model === 'mistral') await new Promise(r => setTimeout(r, 4000));
-    try {
-      const url = 'https://text.pollinations.ai/' + encodeURIComponent(convo) + '?model=' + model + '&private=true&referrer=truthbetold&system=' + encodeURIComponent(sys);
-      const r = await fetch(url);
-      if (!r.ok) continue;
-      const out = tidy(await r.text());
-      if (out && !/^[{<]/.test(out)) return out;
-    } catch (e) {}
-  }
-  throw new Error('I could not answer just now. Please ask again in a moment.');
-}
 let lastQuota = null;
 function quotaText(q) {
   if (!q) return '';
@@ -86,7 +62,7 @@ function quotaText(q) {
   if (q.dailyCap == null) return '';
   if (q.usedCredit) return 'Used 1 extra question · ' + q.credits + ' left';
   const left = Math.max(0, q.leftToday);
-  return left.toLocaleString() + ' free questions left today' + (q.credits ? ' · +' + q.credits + ' extra' : '');
+  return left.toLocaleString() + ' questions left today' + (q.credits ? ' · +' + q.credits + ' extra' : '');
 }
 function showQuota(q) {
   lastQuota = q; const t = quotaText(q);
@@ -100,10 +76,7 @@ async function askHost(message, history, mode) {
   catch (err) { if (err.status === 402) { if (err.data?.quota) showQuota(err.data.quota); openPlans(err.message); } throw err; }
   if (d.quota) showQuota(d.quota);
   if (d.answer && d.answer.trim()) return d.answer;
-  if (d.clientFallback && d.messages) {
-    try { return await freeFromBrowser(d.messages); }
-    catch (err) { if (d.refund) { try { const q = await api('/api/refund', {token: d.refund}); showQuota(q); } catch (e) {} } throw err; }
-  }
+
   throw new Error('I could not answer just now. Please ask again in a moment.');
 }
 
@@ -147,11 +120,7 @@ async function speakOut(text) {
 $('#voiceReplyBtn').onclick = () => { voiceReplies = !voiceReplies; $('#voiceReplyBtn').textContent = 'Speak answers: ' + (voiceReplies ? 'ON' : 'OFF'); $('#voiceReplyBtn').setAttribute('aria-pressed', String(voiceReplies)); };
 
 /* Membership */
-function startCashApp() {
-  bubble('To join, send $20 to Cash App $HSW365 and put this email in the note: ' + session.email + '. Your membership is switched on once the payment is checked.');
-  window.location.assign('https://cash.app/$HSW365/20');
-}
-$('#subscribeBtn').onclick = async () => { if (!await ensureSession(startCashApp)) return; startCashApp(); };
+$('#subscribeBtn').onclick = async () => { if (!await ensureSession(() => openPlans())) return; openPlans(); };
 
 /* Plans (question tiers) */
 let plansData = null;
