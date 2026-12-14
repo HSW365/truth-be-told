@@ -67,7 +67,8 @@ async function freeFromBrowser(messages) {
   const full = messages.find(m => m.role === 'system')?.content || '';
   const sys = full.length > 3800 ? full.slice(0, full.indexOf('MY WHOLE LIFE') > 0 ? full.indexOf('MY WHOLE LIFE') : 3800) + ' Speak of your life only as the Gospels tell it; if Scripture is silent, say so. Talk like a real person, warm and present. Reply in the person\'s language.' : full;
   const convo = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Person: ' : 'Jesus: ') + m.content.slice(0, 700)).join('\n') + '\n(Reply as Jesus himself, in the first person: I, me, my Father. Never speak about Jesus in the third person. Never make anything up.)\nJesus:';
-  for (const model of ['openai', 'mistral']) {
+  for (const model of ['openai', 'openai', 'mistral']) {
+    if (model === 'mistral') await new Promise(r => setTimeout(r, 4000));
     try {
       const url = 'https://text.pollinations.ai/' + encodeURIComponent(convo) + '?model=' + model + '&private=true&referrer=truthbetold&system=' + encodeURIComponent(sys);
       const r = await fetch(url);
@@ -96,7 +97,10 @@ async function askHost(message, history, mode) {
   catch (err) { if (err.status === 402) { if (err.data?.quota) showQuota(err.data.quota); openPlans(err.message); } throw err; }
   if (d.quota) showQuota(d.quota);
   if (d.answer && d.answer.trim()) return d.answer;
-  if (d.clientFallback && d.messages) return freeFromBrowser(d.messages);
+  if (d.clientFallback && d.messages) {
+    try { return await freeFromBrowser(d.messages); }
+    catch (err) { if (d.refund) { try { const q = await api('/api/refund', {token: d.refund}); showQuota(q); } catch (e) {} } throw err; }
+  }
   throw new Error('I could not answer just now. Please ask again in a moment.');
 }
 
@@ -172,7 +176,7 @@ async function loadPlans() {
     if (!plansData.on) return;
     if (plansData.status) showQuota(plansData.status);
     const grid = $('#plansGrid'); grid.replaceChildren(...plansData.plans.map(p => planCard(p, plansData.cashtag)), ...plansData.packs.map(p => planCard(p, plansData.cashtag)));
-    grid.hidden = false; $('#classicPlan').hidden = true;
+    grid.hidden = false; $('#classicPlan').style.display = 'none'; const tr = document.querySelector('.hero .trust'); if (tr) tr.innerHTML = '<b>Free</b> to start · plans from $' + Math.min(...plansData.plans.filter(p => p.price > 0 && p.period === '/month').map(p => p.price)).toFixed(2) + '/month · every language';
   } catch (e) {}
 }
 function openPlans(note) {

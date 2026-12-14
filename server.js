@@ -240,8 +240,19 @@ app.post('/api/chat', async (req, res) => {
   }
   if (!answer) answer = await askFree(messages);
   // Last resort: hand the same in-character request to the visitor's browser, which asks the free model directly.
-  if (!answer) return res.json({answer: null, clientFallback: true, messages, quota: q});
+  if (!answer) return res.json({answer: null, clientFallback: true, messages, quota: q, refund: q && q.ok ? sign({email: user.email, r: crypto.randomUUID(), exp: Date.now() + 10 * 6e4}) : undefined});
   res.json({answer: clean(answer), quota: q});
+});
+
+// A counted question whose answer the browser could not get back is given back as one extra question.
+const usedRefunds = new Map();
+app.post('/api/refund', async (req, res) => {
+  const user = userFrom(req); const t = unsign(req.body?.token);
+  if (!user || !t || t.email !== user.email || usedRefunds.has(t.r)) return res.status(400).json({error: 'Nothing to give back.'});
+  usedRefunds.set(t.r, t.exp);
+  for (const [k, exp] of usedRefunds) if (exp < Date.now()) usedRefunds.delete(k);
+  try { res.json(await quota('grant', {email: user.email, plan: null, days: 0, credits: 1})); }
+  catch (e) { res.status(502).json({error: 'Try again.'}); }
 });
 
 app.post('/api/speak', async (req, res) => {
