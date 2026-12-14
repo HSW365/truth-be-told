@@ -183,9 +183,16 @@ app.post('/api/speak', async (req, res) => {
   if (!text) return res.status(400).json({error: 'Nothing to say.'});
   if (limited('s' + req.cookies.ttb_session, 40)) return res.status(429).json({error: 'Slow down a moment and try again.'});
   try {
-    const tts = new EdgeTTS(text, TTS_VOICE, {rate: process.env.TTS_RATE || '-8%', pitch: process.env.TTS_PITCH || '-7Hz'});
-    const r = await Promise.race([tts.synthesize(), new Promise((_, j) => setTimeout(() => j(new Error('voice timeout')), 15000))]);
-    const buf = Buffer.from(await r.audio.arrayBuffer());
+    let buf = null, lastErr = null;
+    for (let i = 0; i < 2 && !buf; i++) {
+      try {
+        const tts = new EdgeTTS(text, TTS_VOICE, {rate: process.env.TTS_RATE || '-8%', pitch: process.env.TTS_PITCH || '-7Hz'});
+        const r = await Promise.race([tts.synthesize(), new Promise((_, j) => setTimeout(() => j(new Error('voice timeout')), 12000))]);
+        buf = Buffer.from(await r.audio.arrayBuffer());
+        if (!buf.length) buf = null;
+      } catch (e) { lastErr = e; console.error('TTS try failed', String(e?.message || e)); }
+    }
+    if (!buf) throw lastErr || new Error('no audio');
     res.set('Content-Type', 'audio/mpeg'); res.set('Cache-Control', 'no-store'); res.send(buf);
   } catch (e) { console.error('TTS failure', String(e?.message || e)); res.status(502).json({error: 'Voice is unavailable right now.'}); }
 });

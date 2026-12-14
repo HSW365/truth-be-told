@@ -20,14 +20,14 @@
     stopSpeaking(); setState('speaking', 'Speaking'); capEl.textContent = text;
     const done = () => { if (state === 'speaking') setState('idle', 'Listening for you'); };
     try {
-      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 26000);
       const r = await fetch('/api/speak', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify({text}), signal: ctl.signal});
       clearTimeout(to); if (!r.ok) throw new Error('voice');
       const a = new Audio(URL.createObjectURL(await r.blob())); player = a;
       a.onended = done; await a.play();
     } catch (e) {
       if (!('speechSynthesis' in window)) return done();
-      const u = new SpeechSynthesisUtterance(text); u.rate = .92; u.pitch = .78; u.onend = done; speechSynthesis.speak(u);
+      const u = new SpeechSynthesisUtterance(text); u.rate = .92; u.pitch = .8; const vs = speechSynthesis.getVoices(); const lang = (navigator.language || 'en').slice(0, 2); u.voice = vs.find(v => v.lang.startsWith(lang) && /(natural|online|neural)/i.test(v.name) && /(andrew|guy|christopher|davis|brian|male|roger)/i.test(v.name)) || vs.find(v => v.lang.startsWith(lang) && /(natural|online|neural)/i.test(v.name)) || vs.find(v => v.lang.startsWith(lang) && /male|daniel|david|google uk english male/i.test(v.name)) || null; u.onend = done; speechSynthesis.speak(u);
     }
   }
   async function ask(q) {
