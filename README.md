@@ -2,6 +2,12 @@
 
 HSW365 Media conversational web application.
 
+## Open the live website
+
+[**Launch Truth Be Told**](https://truth-be-told-tlmr.onrender.com/)
+
+Use this direct public app address rather than the Render management dashboard. The previous shared address redirects to this deployment.
+
 ## Local run
 1. Install Node.js 20+.
 2. Run `npm install`.
