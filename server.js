@@ -178,7 +178,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'irun-intelligence-v3',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
+app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'voice-conversation-v4',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -352,25 +352,26 @@ app.post('/api/transcribe', express.raw({type:'application/octet-stream',limit:'
     return res.json({text:String(d.text||'').trim()});
   }catch(e){return res.status(503).json({error:'Voice input temporarily unavailable. Please try again.'});}
 });
-app.post('/api/speak', async (req, res) => {
-  const user = userFrom(req);
-  if (!user) return res.status(401).json({error: 'Sign in to continue.'});
-  const text = String(req.body?.text || '').replace(/\s+/g, ' ').trim().slice(0, 1400);
-  if (!text) return res.status(400).json({error: 'Nothing to say.'});
-  if (limited('s' + req.cookies.ttb_session, 40)) return res.status(429).json({error: 'Slow down a moment and try again.'});
-  try {
-    let buf = null, lastErr = null;
-    for (let i = 0; i < 2 && !buf; i++) {
-      try {
-        const tts = new EdgeTTS(text, TTS_VOICE, {rate: process.env.TTS_RATE || '-8%', pitch: process.env.TTS_PITCH || '-7Hz'});
-        const r = await Promise.race([tts.synthesize(), new Promise((_, j) => setTimeout(() => j(new Error('voice timeout')), 12000))]);
-        buf = Buffer.from(await r.audio.arrayBuffer());
-        if (!buf.length) buf = null;
-      } catch (e) { lastErr = e; console.error('TTS try failed', String(e?.message || e)); }
-    }
-    if (!buf) throw lastErr || new Error('no audio');
-    res.set('Content-Type', 'audio/mpeg'); res.set('Cache-Control', 'no-store'); res.send(buf);
-  } catch (e) { console.error('TTS failure', String(e?.message || e)); res.status(502).json({error: 'Voice is unavailable right now.'}); }
+// Local speech synthesis: no third-party voice API or per-character fee.
+let localVoiceQueue=Promise.resolve();
+app.post('/api/speak',async(req,res)=>{
+  const user=userFrom(req);
+  if(!user)return res.status(401).json({error:'Sign in to continue.'});
+  const text=String(req.body?.text||'').replace(/\s+/g,' ').trim().slice(0,5000);
+  if(!text)return res.status(400).json({error:'Nothing to say.'});
+  if(limited('s:'+user.email,30))return res.status(429).json({error:'Slow down a moment and try again.'});
+  const lang=String(req.body?.language||'en').split('-')[0].toLowerCase();
+  const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
+  try{
+    const task=localVoiceQueue.then(async()=>{
+      const {default:synthesize}=await import('text2wav');
+      return Buffer.from(await synthesize(text,{voice:voice+'+m3',speed:155,pitch:43,amplitude:115}));
+    });
+    localVoiceQueue=task.catch(()=>{});
+    const audio=await task;
+    if(audio.length<44||audio.toString('ascii',0,4)!=='RIFF')throw Error('Invalid WAV');
+    res.set({'Content-Type':'audio/wav','Cache-Control':'no-store'}).send(audio);
+  }catch(e){console.warn('Local speech generation failed',e?.name);res.status(502).json({error:'Voice unavailable. Use device speech.'});}
 });
 
 app.get('*', (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });

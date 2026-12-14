@@ -5,7 +5,7 @@
   function create(img,canvas){
     const ctx=canvas.getContext('2d');
     let frame=0, source=null, analyser=null, audioCtx=null, data=null, speaking=false, mode='', amount=0, last=0, start=0, pulseUntil=0;
-    let audio=null;
+    let audio=null, externalLevel=0;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
     function fit(){
       if(!img.naturalWidth)return;
@@ -48,7 +48,7 @@
         let sum=0;for(const x of data){const v=(x-128)/128;sum+=v*v;}
         const rms=Math.sqrt(sum/data.length);
         target=clamp((rms-.013)*7,0,1);
-      }else if(mode==='speech'){
+      }else if(mode==='level'){target=externalLevel;}else if(mode==='speech'){
         const p=t-start;
         target=(t<pulseUntil||pulseUntil===0)?(.12+.68*Math.pow(Math.max(0,Math.sin(p*.017)),1.4))*(.6+.4*Math.abs(Math.sin(p*.007))):0;
       }
@@ -80,7 +80,8 @@
     function speech(){stop();begin('speech');}
     function boundary(){if(mode==='speech')pulseUntil=performance.now()+330;}
     img.addEventListener('load',fit);fit();
-    return {unlock,attach,speech,boundary,stop};
+    function level(x){externalLevel=clamp(x||0,0,1);if(!speaking||mode!=='level')begin('level');}
+    return {unlock,attach,speech,boundary,stop,level};
   }
   global.IRUNLiveTalkingFace={create};
 })(window);

@@ -62,51 +62,21 @@
     const step = Math.max(140, Math.min(420, ms / Math.max(words.length, 1)));
     revealT = setInterval(() => { i++; capEl.textContent = words.slice(Math.max(0, i - 18), i).join(' '); if (i >= words.length) clearInterval(revealT); }, step);
   }
-  function stopSpeaking() {
-    generation++;clearInterval(revealT);clearTimeout(speechTimeout);
-    liveFace?.stop();
-    if(player){try{player.pause();}catch(e){}player=null;}
-    if(speechURL){URL.revokeObjectURL(speechURL);speechURL=null;}
-    if('speechSynthesis' in window)speechSynthesis.cancel();
-  }
-  async function speak(text) {
-    stopSpeaking();const turn=generation;
-    const valid=()=>turn===generation&&overlay.classList.contains('on');
-    if(!valid())return;
-    setState('thinking','Preparing voice…');
+  let latestReply='';
+  function stopSpeaking(){generation++;clearInterval(revealT);clearTimeout(speechTimeout);window.TBTVoice?.stop();liveFace?.stop();}
+  function speak(text){
+    stopSpeaking();latestReply=text;const turn=generation,valid=()=>turn===generation&&overlay.classList.contains('on');
+    if(!valid())return;setState('thinking','Preparing voice…');capEl.textContent=text;
     const est=1200+text.split(/\s+/).length*400;
-    const done=()=>{if(!valid())return;stopSpeaking();setState('idle','Live · listening');resumeHandsFree();};
-    const start=(duration)=>{if(!valid())return;setState('speaking','Speaking');reveal(text,duration||est);clearTimeout(speechTimeout);speechTimeout=setTimeout(done,Math.max(15000,(duration||est)+12000));};
-    try{
-      const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),26000);
-      let r;
-      try{r=await fetch('/api/speak',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({text}),signal:ctl.signal});}
-      finally{clearTimeout(to);}
-      if(!r.ok)throw Error('voice');
-      const blob=await r.blob();if(!valid())return;
-      speechURL=URL.createObjectURL(blob);const a=new Audio(speechURL);player=a;
-      a.onended=done;
-      a.onpause=()=>{if(valid())liveFace?.stop();};
-      if(liveFace)await liveFace.attach(a);
-      if(!valid()){liveFace?.stop();return;}
-      a.onplaying=()=>start(Number.isFinite(a.duration)?a.duration*1000:est);
-      await a.play();
-    }catch(e){
-      if(!valid())return;
-      liveFace?.stop();
-      if(player){try{player.pause();}catch(x){}player=null;}
-      if(speechURL){URL.revokeObjectURL(speechURL);speechURL=null;}
-      if(!('speechSynthesis' in window)){capEl.textContent=text;setState('idle','Voice unavailable · read reply');return;}
-      const u=new SpeechSynthesisUtterance(text);u.rate=.92;u.pitch=.8;
-      const vs=speechSynthesis.getVoices(),lang=(navigator.language||'en').slice(0,2);
-      u.voice=vs.find(v=>v.lang.startsWith(lang)&&/(natural|online|neural)/i.test(v.name)&&/(andrew|guy|christopher|davis|brian|roger)/i.test(v.name))||vs.find(v=>v.lang.startsWith(lang)&&/(natural|online|neural)/i.test(v.name))||vs.find(v=>v.lang.startsWith(lang)&&/male|daniel|david/i.test(v.name))||null;
-      u.onstart=()=>{if(valid()){liveFace?.speech();start(est);}};
-      u.onboundary=()=>{if(valid())liveFace?.boundary();};
-      u.onend=done;u.onerror=()=>{if(valid()){done();capEl.textContent=text;}};
-      speechSynthesis.speak(u);
-      speechTimeout=setTimeout(()=>{if(valid()&&state!=='speaking'){done();capEl.textContent=text;}},10000);
-    }
+    window.TBTVoice.play(text,{
+      start:(duration,mode)=>{if(!valid())return;setState('speaking','Speaking');if(mode==='audio')liveFace?.level(0);else liveFace?.speech();reveal(text,duration||est);},
+      level:x=>{if(valid())liveFace?.level(x);},
+      boundary:()=>{if(valid())liveFace?.boundary();},
+      end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();capEl.textContent=text;setState('idle','Live · listening');resumeHandsFree();},
+      error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Tap Replay voice to listen');}
+    });
   }
+  $('#liveReplay').onclick=()=>{window.TBTVoice.prime();if(latestReply&&!busy&&!rec)speak(latestReply);};
   async function ask(q) {
     q = (q || '').trim(); if (!q || busy) return; busy = true;
     clearTimeout(greetingTimeout);clearTimeout(autoMicTimer);
@@ -176,13 +146,13 @@
   function endTalk(){if(rec&&!autoRecognition&&state==='listening'){try{rec.stop();}catch(e){}}}
 
   async function openCall() {
-    liveFace?.unlock();
+    window.TBTVoice?.prime();liveFace?.unlock();
     if (!(await window.TBT.ensureSession(openCall))) return;
     if(overlay.classList.contains('on'))return;
     setHandsFree(false);
     overlay.classList.add('on'); document.body.style.overflow = 'hidden';
     [vIdle, vTalk].forEach(v => { if (v) { v.currentTime = 0; v.play().catch(() => {}); } });
-    history = []; feed.innerHTML = ''; t0 = Date.now(); timerEl.textContent = '0:00';
+    history = [];latestReply='';feed.innerHTML = ''; t0 = Date.now(); timerEl.textContent = '0:00';
     timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); timerEl.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
     comment('', 'You joined Jesus’s live', 'sys');
     setState('thinking', 'Going live…');
@@ -192,7 +162,7 @@
 
   let pressStart=0,pressWasActive=false;
   talkBtn.addEventListener('pointerdown',e=>{
-    e.preventDefault();pressStart=performance.now();pressWasActive=!!rec;
+    window.TBTVoice?.prime();e.preventDefault();pressStart=performance.now();pressWasActive=!!rec;
     try{talkBtn.setPointerCapture(e.pointerId);}catch{}
     if(rec){if(autoRecognition){setHandsFree(false);startTalk();}else endTalk();return;}
     setHandsFree(false);talkBtn.classList.add('held');startTalk();

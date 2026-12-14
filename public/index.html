@@ -73,7 +73,7 @@
       <textarea id="question" rows="1" maxlength="5000" placeholder="Ask your question…"></textarea>
       <button class="send" type="submit">Send</button>
     </form>
-    <div class="row-tools"><span id="voiceStatus"></span><button type="button" id="voiceReplyBtn" aria-pressed="false">Speak answers: OFF</button></div>
+    <div class="row-tools"><span id="voiceStatus"></span><button type="button" id="voiceReplyBtn" aria-pressed="true">Speak answers: ON</button><button type="button" id="replayVoice">Replay voice</button></div>
   </div>
   <p class="fine">An AI portrayal of Jesus built on the Gospels, to point you to Scripture, prayer and a real church family. If you are in danger, call or text 988 (US) or call 911.</p>
 </section>
@@ -163,7 +163,7 @@
     <span class="live-badge">LIVE</span><span id="callTimer" class="live-time">0:00</span>
     <button id="endCall" type="button" class="live-x" aria-label="Leave live">×</button>
   </div>
-  <button type="button" id="handsFreeBtn" class="handsfree" aria-pressed="false">Hands-free</button>
+  <button type="button" id="handsFreeBtn" class="handsfree" aria-pressed="false">Hands-free</button><button type="button" id="liveReplay" class="handsfree" style="left:auto;right:14px">Replay voice</button>
   <div id="liveFeed" class="live-feed" aria-live="polite"></div>
   <div id="callCaption" class="live-caption"></div>
   <div id="hearts" class="hearts" aria-hidden="true"></div>
@@ -175,10 +175,11 @@
   <div class="call-fine">AI portrayal of Jesus · based on the Gospels · type or hold the mic</div>
 </div>
 
+<script src="/voice.js?v=1"></script>
 <script src="/mic.js?v=1"></script>
-<script src="/app.js?v=13"></script>
-<script src="/live-talking-face.js?v=1"></script>
-<script src="/call.js?v=11"></script>
+<script src="/app.js?v=14"></script>
+<script src="/live-talking-face.js?v=2"></script>
+<script src="/call.js?v=12"></script>
 <script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 /* Truth Be Told — chat, sign-in, owner login, membership */
 const $ = s => document.querySelector(s);
 const previewMode = new URLSearchParams(location.search).get('preview') === 'tiers';
-let session = null, voiceReplies = false, pendingAfterSignin = null, chatHistory = [];
+let session = null, voiceReplies = true, pendingAfterSignin = null, chatHistory = [];
 const signin = $('#signinDialog'), ownerDlg = $('#ownerDialog');
 
 async function api(url, body, method = 'POST') {
@@ -83,6 +83,7 @@ async function askHost(message, history, mode) {
 /* Chat */
 function bubble(text, who = 'host') { const el = document.createElement('div'); el.className = 'bubble ' + who; el.textContent = text; $('#messages').append(el); $('#messages').scrollTop = $('#messages').scrollHeight; return el; }
 async function ask(q) {
+  window.TBTVoice?.stop();
   q = (q || '').trim(); if (!q) return;
   if (!await ensureSession(() => ask(q))) return;
   bubble(q, 'user'); const pending = bubble('…', 'host wait'); $('#presence').lastChild.textContent = ' Typing…';
@@ -90,7 +91,7 @@ async function ask(q) {
     const answer = await askHost(q, chatHistory);
     pending.className = 'bubble host'; pending.textContent = answer;
     chatHistory.push({role: 'user', content: q}, {role: 'assistant', content: answer}); chatHistory = chatHistory.slice(-16);
-    if (voiceReplies) speakOut(answer);
+    lastSpokenAnswer=answer; if (voiceReplies) speakOut(answer);
   } catch (err) { pending.className = 'bubble host'; pending.textContent = err.message; }
   $('#presence').lastChild.textContent = ' Here with you';
   $('#messages').scrollTop = $('#messages').scrollHeight;
@@ -102,6 +103,7 @@ $('#chatForm').onsubmit = e => { e.preventDefault(); const q = qBox.value; qBox.
 
 let chatRecording=null;
 $('#micBtn').onclick=async()=>{
+  window.TBTVoice?.prime();window.TBTVoice?.stop();
   if(!await ensureSession(()=>$('#micBtn').click()))return;
   const btn=$('#micBtn'),status=$('#voiceStatus');
   if(chatRecording){chatRecording.stop();return;}
@@ -125,15 +127,17 @@ $('#micBtn').onclick=async()=>{
   rec.onend=()=>{chatRecording=null;btn.classList.remove('on');if(qBox.value.trim())$('#chatForm').requestSubmit();};
   try{rec.start();}catch{chatRecording=null;btn.classList.remove('on');status.textContent='Microphone unavailable.';}
 };
-async function speakOut(text) {
-  try {
-    const r = await fetch('/api/speak', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify({text})});
-    if (!r.ok) throw new Error('voice');
-    const a = new Audio(URL.createObjectURL(await r.blob())); await a.play();
-  } catch (e) { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(text); u.rate = .93; u.pitch = .8; speechSynthesis.speak(u); } }
+let lastSpokenAnswer='';
+function speakOut(text){
+  const status=$('#voiceStatus');
+  window.TBTVoice.play(text,{start:()=>status.textContent='Speaking…',end:()=>status.textContent='',error:()=>status.textContent='Tap Replay voice to hear the answer.'});
 }
-$('#voiceReplyBtn').onclick = () => { voiceReplies = !voiceReplies; $('#voiceReplyBtn').textContent = 'Speak answers: ' + (voiceReplies ? 'ON' : 'OFF'); $('#voiceReplyBtn').setAttribute('aria-pressed', String(voiceReplies)); };
-
+$('#voiceReplyBtn').onclick=()=>{
+  window.TBTVoice.prime();voiceReplies=!voiceReplies;
+  $('#voiceReplyBtn').textContent='Speak answers: '+(voiceReplies?'ON':'OFF');$('#voiceReplyBtn').setAttribute('aria-pressed',String(voiceReplies));
+  if(!voiceReplies)window.TBTVoice.stop();else if(lastSpokenAnswer)speakOut(lastSpokenAnswer);
+};
+$('#replayVoice').onclick=()=>{window.TBTVoice.prime();if(lastSpokenAnswer)speakOut(lastSpokenAnswer);else speakOut('Peace be with you.');};
 /* Membership */
 $('#subscribeBtn').onclick = async () => { if (!await ensureSession(() => openPlans())) return; openPlans(); };
 
