@@ -169,10 +169,11 @@ function planCard(p, cashtag) {
     const z = document.createElement('button'); z.type = 'button'; z.className = 'btn wide'; z.textContent = 'Zelle';
     z.onclick = async () => { const go = () => payZelle(p); if (!await ensureSession(go)) return; go(); };
     el.append(z);
-    const card = document.createElement('button'); card.type = 'button'; card.className = 'btn wide'; card.textContent = plansData?.cardEnabled ? 'Credit / debit card' : 'Card — not configured yet';
-    card.disabled = !plansData?.cardEnabled;
-    card.onclick = async () => { const go = () => payCard(p, card); if (!await ensureSession(go)) return; go(); };
-    el.append(card);
+    if (plansData?.cardEnabled) {
+      const card = document.createElement('button'); card.type = 'button'; card.className = 'btn wide'; card.textContent = 'Credit / debit card';
+      card.onclick = async () => { const go = () => payCard(p, card); if (!await ensureSession(go)) return; go(); };
+      el.append(card);
+    }
   } else if (lastQuota && lastQuota.plan === 'free') { const s2 = document.createElement('small'); s2.textContent = 'Your current plan'; el.append(s2); }
   return el;
 }
