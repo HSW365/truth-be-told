@@ -1,11 +1,4 @@
 {
   "note": "Media for the live avatar. The fetch-media workflow downloads each url into public/media/<name>, then removes the urls.",
-  "items": [
-    {
-      "name": "narrator.mp3",
-      "kind": "file",
-      "dir": "promo/raw",
-      "url": "https://elevenlabsusercontent.com/database/workspace/17a8dfae70dd4c769afebbf218201640/content_generation/QVKV6ERdcOl846evnJtm/wSHRspAcV4xmzxPv8EC1/content.mp3?response-content-disposition=attachment%3B%20filename%3D%22ElevenLabs_audio_elevenlabs-v4_%5Bcalm%2C%20warm%2C%20sl_2026-12-14T14%3A23%3A56.mp3%22%3B%20filename%2A%3DUTF-8%27%27ElevenLabs_audio_elevenlabs-v4_%255Bcalm%252C%2520warm%252C%2520sl_2026-12-14T14%253A23%253A56.mp3&Expires=1797267600&KeyName=assets-cdn-key-1&Signature=ORUofM1oPf8MfYcF-TcNrRUxLOw="
-    }
-  ]
+  "items": []
 }
