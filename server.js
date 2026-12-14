@@ -15,14 +15,15 @@ const OWNER_PIN_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/own
 const QUOTA_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-quota';
 const QUOTA_SECRET = process.env.QUOTA_SECRET || '';
 // Plans switch on for everyone only when PLANS_LIVE=1. Until then they run only for people testing with ?preview=tiers.
-const PLANS_LIVE = process.env.PLANS_LIVE === '1';
+const PLANS_LIVE = process.env.PLANS_LIVE !== '0';
 const PLANS = [
-  {id: 'free', name: 'Free', price: 0, period: '', daily: 3, monthly: 30, perks: ['Chat and live with Jesus', '3 questions a day', '30 questions a month']},
-  {id: 'believer', name: 'Believer', price: 5.99, period: '/month', daily: 30, monthly: 600, perks: ['30 questions a day', '600 questions a month', 'Live voice + chat, any language']},
-  {id: 'believer_year', name: 'Believer Yearly', price: 74.99, period: '/year', daily: 30, monthly: 600, perks: ['Everything in Believer', '30 a day, 600 a month', 'Save vs monthly'], best: true},
-  {id: 'face', name: 'Face to Face', price: 46.99, period: '/month', daily: 150, monthly: 3000, perks: ['150 questions a day', '3,000 questions a month', 'For long live sessions']}
+  {id: 'free', name: 'Free trial', price: 0, period: '', daily: 3, monthly: 30, perks: ['3 questions a day', '30 credits per calendar month']},
+  {id: 'standard', name: 'Standard', price: 8, period: '/month', daily: 600, monthly: 600, perks: ['600 credits per calendar month', 'Live voice and chat']},
+  {id: 'plus', name: 'Plus', price: 12, period: '/month', daily: 1200, monthly: 1200, perks: ['1,200 credits per calendar month', 'Live voice and chat']},
+  {id: 'premium', name: 'Premium', price: 15, period: '/month', daily: 2000, monthly: 2000, perks: ['2,000 credits per calendar month', 'Live voice and chat'], best: true},
+  {id: 'unlimited', name: 'Unlimited', price: 99, period: '/month', daily: null, monthly: null, perks: ['Unlimited question credits', 'Live voice and chat', 'Normal anti-abuse rate limits apply']}
 ];
-const PACKS = [{id: 'pack10', name: '10 extra questions', price: 0.99, credits: 10}];
+const PACKS = [];
 const TTS_VOICE = process.env.TTS_VOICE || 'en-US-AndrewMultilingualNeural';
 
 app.use(helmet({contentSecurityPolicy: false, crossOriginEmbedderPolicy: false}));
@@ -55,7 +56,7 @@ function startSession(req, res, data) {
   res.cookie('ttb_session', token, {httpOnly: true, secure: secure(req), sameSite: 'lax', maxAge: 30 * 864e5});
 }
 function userFrom(req) { return unsign(req.cookies.ttb_session); }
-const quotaOn = u => !!u && !u.owner && !!QUOTA_SECRET && (PLANS_LIVE || !!u.pv);
+const quotaOn = u => !!u && !u.owner && (PLANS_LIVE || !!u.pv);
 const view = u => ({authenticated: true, email: u.email, owner: !!u.owner, subscribed: !!u.owner, plansOn: PLANS_LIVE || !!u.pv});
 async function quota(a, body) {
   const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 12000);
@@ -228,7 +229,7 @@ app.post('/api/chat', async (req, res) => {
   let q = null;
   if (quotaOn(user)) {
     try { q = await quota('consume', {email: user.email}); }
-    catch (e) { console.error('quota consume failed, letting the question through', String(e?.message || e)); }
+    catch (e) { console.error('quota consume failed', String(e?.message || e)); return res.status(503).json({error: 'Credit service temporarily unavailable. Please try again.'}); }
     if (q && q.ok === false) return res.status(402).json({error: q.reason === 'month' ? "You've used this month's questions. Pick a plan or add questions to keep talking." : "You've used today's questions. Pick a plan or add questions to keep talking.", upgrade: true, quota: q});
   }
   const hist = Array.isArray(req.body?.history) ? req.body.history.slice(-16).map(m => ({role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 1500)})).filter(m => m.content) : [];
@@ -240,7 +241,7 @@ app.post('/api/chat', async (req, res) => {
   }
   if (!answer) answer = await askFree(messages);
   // Last resort: hand the same in-character request to the visitor's browser, which asks the free model directly.
-  if (!answer) return res.json({answer: null, clientFallback: true, messages, quota: q, refund: q && q.ok ? sign({email: user.email, r: crypto.randomUUID(), exp: Date.now() + 10 * 6e4}) : undefined});
+  if (!answer) return res.json({answer: null, clientFallback: true, messages, quota: q, refund: q && q.ok && !q.unlimited ? sign({email: user.email, r: crypto.randomUUID(), exp: Date.now() + 10 * 6e4}) : undefined});
   res.json({answer: clean(answer), quota: q});
 });
 
