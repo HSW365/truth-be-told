@@ -18,7 +18,7 @@ app.use(helmet({contentSecurityPolicy: false, crossOriginEmbedderPolicy: false})
 app.set('trust proxy', 1);
 app.use(cookieParser());
 app.use(express.json({limit: '1mb'}));
-app.use(express.static(path.join(__dirname, 'public'), {maxAge: '1h'}));
+app.use(express.static(path.join(__dirname, 'public'), {maxAge: '1h', setHeaders: (res, f) => { if (f.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); }}));
 
 // Signed session cookies: survive restarts and sleeps on the free plan.
 const SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update('tbt:' + (process.env.RENDER_SERVICE_ID || 'local')).digest('hex');
@@ -197,5 +197,5 @@ app.post('/api/speak', async (req, res) => {
   } catch (e) { console.error('TTS failure', String(e?.message || e)); res.status(502).json({error: 'Voice is unavailable right now.'}); }
 });
 
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('*', (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.listen(PORT, () => console.log('Truth Be Told listening on ' + PORT));
