@@ -196,11 +196,48 @@ app.post('/api/session/owner', async (req, res) => {
   } catch (e) { res.status(502).json({error: 'Owner check is unavailable. Try again.'}); }
 });
 
+// Card payments use Stripe-hosted Checkout; never accept raw card details here.
+// One-time purchase of 30 days, with owner verification before activation.
+const stripeCardReady = () => /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY || '');
+const ZELLE_TO = process.env.ZELLE_TO || '856-796-8081';
+app.post('/api/payment/card', async (req, res) => {
+  const u = userFrom(req);
+  if (!u) return res.status(401).json({error: 'Sign in to continue.'});
+  if (!stripeCardReady()) return res.status(503).json({error: 'Card payments are not configured yet. Please use Cash App or Zelle.'});
+  if (limited('checkout:' + req.ip, 10, 6e4)) return res.status(429).json({error: 'Please wait a minute before starting another checkout.'});
+  const p = PLANS.find(p => p.id === req.body?.plan && p.price > 0);
+  if (!p) return res.status(400).json({error: 'Choose a valid paid plan.'});
+  const base = 'https://truth-be-told-tlmr.onrender.com';
+  const form = new URLSearchParams({
+    mode: 'payment', 'payment_method_types[0]': 'card',
+    'line_items[0][price_data][currency]': 'usd',
+    'line_items[0][price_data][unit_amount]': String(Math.round(p.price * 100)),
+    'line_items[0][price_data][product_data][name]': 'Truth Be Told — ' + p.name + ' (30 days)',
+    'line_items[0][quantity]': '1',
+    customer_email: u.email,
+    'metadata[app]': 'truth-be-told',
+    'metadata[plan]': p.id,
+    'metadata[member_email]': u.email,
+    'payment_intent_data[metadata][plan]': p.id,
+    'payment_intent_data[metadata][member_email]': u.email,
+    success_url: base + '/?payment=received#join',
+    cancel_url: base + '/?payment=cancelled#join'
+  });
+  try {
+    const r = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST', headers: {Authorization: 'Bearer ' + process.env.STRIPE_SECRET_KEY, 'Content-Type': 'application/x-www-form-urlencoded'}, body: form, signal: AbortSignal.timeout(15000)
+    });
+    const data = await r.json();
+    if (!r.ok || !data.url || new URL(data.url).hostname !== 'checkout.stripe.com') throw new Error('Checkout unavailable');
+    res.json({url: data.url});
+  } catch (e) { console.error('Stripe checkout unavailable'); res.status(502).json({error: 'Card checkout is temporarily unavailable. Try again or use Zelle or Cash App.'}); }
+});
+
 app.get('/api/plans', async (req, res) => {
   const u = userFrom(req);
   let status = null;
   if (quotaOn(u)) { try { status = await quota('status', {email: u.email}); } catch (e) { console.error('quota status', String(e?.message || e)); } }
-  res.json({live: PLANS_LIVE, on: PLANS_LIVE || !!u?.pv, plans: PLANS, packs: PACKS, cashtag: '$HSW365', status});
+  res.json({live: PLANS_LIVE, on: PLANS_LIVE || !!u?.pv, plans: PLANS, packs: PACKS, cashtag: '$HSW365', zelle: ZELLE_TO, cardEnabled: stripeCardReady(), status});
 });
 app.post('/api/preview', (req, res) => {
   const u = userFrom(req);
