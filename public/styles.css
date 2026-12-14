@@ -109,3 +109,8 @@ dialog form{position:relative}
  .btn{flex:1}
  .call-caption{bottom:180px;font-size:17px}
 }
+/* wide screens: keep the whole face in frame on calls (portrait video centered over a soft blurred backdrop) */
+.stage:before{content:"";position:absolute;inset:-40px;background:url(/media/portrait.jpg) center 20%/cover;filter:blur(28px) brightness(.45)}
+@media (min-aspect-ratio:3/4){
+ .stage img,.stage video{left:50%;right:auto;width:min(100vw,56.25vh);transform:translateX(-50%);object-fit:cover;object-position:center}
+}
