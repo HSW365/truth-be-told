@@ -163,15 +163,37 @@ function planCard(p, cashtag) {
   const ul = document.createElement('ul'); (p.perks || [p.credits + ' questions that never expire']).forEach(x => { const li = document.createElement('li'); li.textContent = x; ul.append(li); });
   el.append(h, a, ul);
   if (p.price > 0) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary wide'; b.textContent = p.credits ? 'Add questions' : 'Choose ' + p.name;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary wide'; b.textContent = p.credits ? 'Add questions' : 'Cash App';
     b.onclick = async () => { if (!await ensureSession(() => pay(p, cashtag))) return; pay(p, cashtag); };
     el.append(b);
+    const z = document.createElement('button'); z.type = 'button'; z.className = 'btn wide'; z.textContent = 'Zelle';
+    z.onclick = async () => { const go = () => payZelle(p); if (!await ensureSession(go)) return; go(); };
+    el.append(z);
+    const card = document.createElement('button'); card.type = 'button'; card.className = 'btn wide'; card.textContent = plansData?.cardEnabled ? 'Credit / debit card' : 'Card — not configured yet';
+    card.disabled = !plansData?.cardEnabled;
+    card.onclick = async () => { const go = () => payCard(p, card); if (!await ensureSession(go)) return; go(); };
+    el.append(card);
   } else if (lastQuota && lastQuota.plan === 'free') { const s2 = document.createElement('small'); s2.textContent = 'Your current plan'; el.append(s2); }
   return el;
 }
 function pay(p, cashtag) {
   bubble('To get ' + p.name + ', send ' + money(p.price) + ' to Cash App ' + cashtag + ' and put this email in the note: ' + session.email + '. It is switched on once the payment is checked.');
   window.location.assign('https://cash.app/' + cashtag + '/' + p.price.toFixed(2));
+}
+function payZelle(p) {
+  const to = plansData?.zelle;
+  if (!to) return alert('Zelle is not configured. Please choose another method.');
+  const instructions = 'Open Zelle in your banking app. Send ' + money(p.price) + ' to ' + to + ' for ' + p.name + '. Include your sign-in email (' + session.email + ') in the payment note. Your 30-day plan activates after payment verification.';
+  alert(instructions);
+  bubble(instructions);
+}
+async function payCard(p, button) {
+  button.disabled = true;
+  try {
+    const d = await api('/api/payment/card', {plan: p.id});
+    if (!d.url) throw new Error('Checkout unavailable.');
+    window.location.assign(d.url);
+  } catch (e) { alert(e.message); button.disabled = false; }
 }
 async function loadPlans() {
   try {
@@ -221,6 +243,7 @@ if (hv) { const on = () => hv.classList.add('on'); hv.addEventListener('playing'
   await loadPlans();
   const p = new URLSearchParams(location.search);
   if (previewMode && session && !session.plansOn) { try { setSession(await api('/api/preview', {})); } catch (e) {} }
+  if (p.get('payment') === 'received') alert('Checkout returned. Your membership activates after the owner verifies the payment.');
   if (p.has('join') && !session) signin.showModal();
   if (p.has('call')) document.querySelector('[data-call]')?.click();
   if (p.has('owner') && !session?.owner) $('#ownerBtn').click();
