@@ -1,10 +1,4 @@
 {
   "note": "Media for the live avatar. The fetch-media workflow downloads each url into public/media/<name>, then removes the urls.",
-  "items": [
-    {
-      "name": "portrait.jpg",
-      "kind": "portrait",
-      "url": "https://elevenlabsusercontent.com/database/workspace/17a8dfae70dd4c769afebbf218201640/content_generation/HIXBzIty1iBrXSDIVGjx/xfB2Oc0xx9hTBXse7kLH/content.png?response-content-disposition=attachment%3B%20filename%3D%22ElevenLabs_image_google-nano-banana-pro_Real%20photograph_2026-12-14T14%3A18%3A18.png%22%3B%20filename%2A%3DUTF-8%27%27ElevenLabs_image_google-nano-banana-pro_Real%2520photograph_2026-12-14T14%253A18%253A18.png&Expires=1797267600&KeyName=assets-cdn-key-1&Signature=a2likCnEEIhTBVxPqYDKeND-WP8="
-    }
-  ]
+  "items": []
 }
