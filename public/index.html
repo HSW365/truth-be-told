@@ -9,13 +9,13 @@
 <link rel="canonical" href="https://truth-be-told-tlmr.onrender.com/">
 <meta property="og:title" content="Truth Be Told — Talk to Jesus, live">
 <meta property="og:description" content="Ask him anything. Hear the truth, in love. Live voice and chat, any language.">
-<meta property="og:image" content="https://truth-be-told-tlmr.onrender.com/media/portrait.jpg">
+<meta property="og:image" content="https://truth-be-told-tlmr.onrender.com/media/approved-portrait.webp">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/hsw365media-logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=7">
+<link rel="stylesheet" href="/styles.css?v=8">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Truth Be Told","url":"https://truth-be-told-tlmr.onrender.com/","applicationCategory":"LifestyleApplication","description":"Talk live with an AI portrayal of Jesus grounded in the Gospels. Voice and chat, any language.","offers":{"@type":"Offer","price":"20","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"HSW365 Media","url":"https://hsw365.net"}}</script>
 </head>
 <body>
@@ -30,8 +30,8 @@
 <main>
 <section class="hero">
   <div class="hero-media">
-    <img id="heroImg" src="/media/portrait.jpg" alt="Jesus, portrayed as a Black African man in a linen robe, looking at you" onerror="this.onerror=null;this.src='/avatar.jpg'">
-    <video id="heroVideo" autoplay muted loop playsinline preload="auto"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
+    <img id="heroImg" src="/media/approved-portrait.webp" alt="Jesus, portrayed as a Black African man in a linen robe, looking at you" onerror="this.onerror=null;this.src='/media/portrait.jpg'">
+    
     <div class="shade"></div>
     <div class="live-pill"><span class="dot"></span> LIVE NOW</div>
   </div>
@@ -61,7 +61,7 @@
   </div>
   <div class="chat">
     <div class="chat-top">
-      <img src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="" class="mini">
+      <img src="/media/approved-portrait.webp" onerror="this.onerror=null;this.src='/media/portrait.jpg'" alt="" class="mini">
       <div><b>Jesus</b><small id="presence"><span class="dot"></span> Here with you</small></div>
       <button type="button" class="callmini" data-call>Go live</button>
     </div>
@@ -101,7 +101,7 @@
 <dialog id="signinDialog">
   <form method="dialog" id="signinForm">
     <button class="x" value="cancel" aria-label="Close">×</button>
-    <img src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="" class="dlg-face">
+    <img src="/media/approved-portrait.webp" onerror="this.onerror=null;this.src='/media/portrait.jpg'" alt="" class="dlg-face">
     <h3>Start talking with Jesus</h3>
     <p>Enter your email to begin.</p>
     <input id="email" type="email" placeholder="you@example.com" required autocomplete="email">
@@ -148,15 +148,15 @@
 
 <div id="callOverlay" class="call live" data-state="idle" aria-live="polite">
   <div class="stage">
-    <img id="callPoster" src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="">
-    <video id="vIdle" muted loop playsinline preload="auto"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
-    <video id="vTalk" muted loop playsinline preload="auto"><source src="/media/jesus-talk.mp4" type="video/mp4"></video>
+    <img id="callPoster" src="/media/approved-portrait.webp" onerror="this.onerror=null;this.src='/media/portrait.jpg'" alt="">
+    
+    
     <div class="stage-shade"></div>
     <div class="live-quota" id="liveQuota"></div>
   </div>
   <div class="live-top">
     <div class="live-who">
-      <img src="/media/portrait.jpg" onerror="this.onerror=null;this.src='/avatar.jpg'" alt="">
+      <img src="/media/approved-portrait.webp" onerror="this.onerror=null;this.src='/media/portrait.jpg'" alt="">
       <div><b>truthbetold <span class="verified" aria-hidden="true"></span></b><small id="callStatus">Connecting…</small></div>
     </div>
     <span class="live-badge">LIVE</span><span id="callTimer" class="live-time">0:00</span>
@@ -173,7 +173,7 @@
   <div class="call-fine">AI portrayal of Jesus · based on the Gospels · type or hold the mic</div>
 </div>
 
-<script src="/app.js?v=11"></script>
+<script src="/app.js?v=12"></script>
 <script src="/call.js?v=8"></script>
 <script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
 </body>

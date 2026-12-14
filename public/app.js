@@ -175,7 +175,7 @@ async function loadPlans() {
   } catch (e) {}
 }
 function openPlans(note) {
-  if (!plansData) return;
+  if (!plansData) { loadPlans().then(() => { if (plansData) openPlans(note); else alert('Membership plans are temporarily unavailable. Please try again.'); }); return; }
   $('#plansNote').textContent = note || 'Pick a plan to keep asking.';
   $('#plansDlgGrid').replaceChildren(...plansData.plans.filter(p => p.price > 0).map(p => planCard(p, plansData.cashtag)), ...plansData.packs.map(p => planCard(p, plansData.cashtag)));
   const d = $('#plansDialog'); if (!d.open) d.showModal();
