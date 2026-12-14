@@ -14,11 +14,15 @@ const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'hsw365media@gmail.com').toLower
 const OWNER_PIN_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/owner-pin';
 const QUOTA_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-quota';
 const QUOTA_SECRET = process.env.QUOTA_SECRET || '';
-// One plan: $20 a month, unlimited questions. Visitors get a short free trial first.
+// Membership prices and limits (one question = one chat or voice turn).
 const PLANS_LIVE = process.env.PLANS_LIVE !== '0';
 const PLANS = [
-  {id: 'free', name: 'Free trial', price: 0, period: '', daily: 3, monthly: 30, perks: ['3 questions a day to try it', 'Live voice and chat']},
-  {id: 'unlimited', name: 'Unlimited', price: 20, period: '/month', daily: null, monthly: null, perks: ['Unlimited questions', 'Live voice and chat, any language', 'Talk to him day or night'], best: true}
+  {id:'free',name:'Free trial',price:0,period:'',daily:3,monthly:30,perks:['3 questions/day · 30/month','Live voice and chat']},
+  {id:'standard',name:'Faith',price:8,period:'/month',daily:20,monthly:600,perks:['20 questions/day · 600/month','Live voice and chat']},
+  {id:'plus',name:'Believer Plus',price:12,period:'/month',daily:40,monthly:1200,perks:['40 questions/day · 1,200/month','Live voice and chat']},
+  {id:'premium',name:'Devotion',price:15,period:'/month',daily:80,monthly:2400,perks:['80 questions/day · 2,400/month','Live voice and chat']},
+  {id:'face',name:'Discipleship',price:20,period:'/month',daily:150,monthly:4500,perks:['150 questions/day · 4,500/month','Live voice and chat']},
+  {id:'unlimited',name:'Unlimited',price:99,period:'/month',daily:null,monthly:null,perks:['Unlimited questions','Live voice and chat'],best:true}
 ];
 const PACKS = [];
 const TTS_VOICE = process.env.TTS_VOICE || 'en-US-AndrewMultilingualNeural';
@@ -106,44 +110,37 @@ const CHAT_STYLE = `\n\nThis is a written chat. Keep answers under about 180 wor
 const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: 2 to 5 short spoken sentences, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
 
 async function askOpenAI(messages, maxTokens) {
-  const ai = new OpenAI({apiKey: process.env.OPENAI_API_KEY});
-  const c = await ai.chat.completions.create({model: process.env.OPENAI_MODEL || 'gpt-4o-mini', messages, temperature: .7, max_tokens: maxTokens});
+  const ai = new OpenAI({apiKey:process.env.OPENAI_API_KEY, timeout:18000, maxRetries:0});
+  const c = await ai.chat.completions.create({model:process.env.OPENAI_MODEL || 'gpt-4o-mini',messages,temperature:.7,max_tokens:maxTokens});
   return c.choices[0]?.message?.content?.trim();
 }
-// Free fallbacks so the host keeps answering even if the paid key is missing, out of credit or rejected.
-async function postJSON(url, body, ms = 40000) {
-  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), ms);
+// Current authenticated API. Never put credentials or private conversations in browser URLs.
+// No paid OpenAI requests unless explicitly enabled by the owner.
+async function askFree(messages, maxTokens) {
+  if (!process.env.POLLINATIONS_API_KEY) return '';
   try {
-    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (TruthBeTold)'}, signal: ctl.signal, body: JSON.stringify(body)});
-    const text = await r.text();
-    if (!r.ok) throw new Error(url + ' ' + r.status);
-    try { const d = JSON.parse(text); return String(d?.choices?.[0]?.message?.content || d?.content || '').trim(); } catch (e) { return text.trim(); }
-  } finally { clearTimeout(to); }
+    const ai = new OpenAI({baseURL:'https://gen.pollinations.ai/v1',apiKey:process.env.POLLINATIONS_API_KEY,timeout:18000,maxRetries:0});
+    const c = await ai.chat.completions.create({model:process.env.POLLINATIONS_MODEL || 'openai/gpt-4o-mini',messages,max_tokens:maxTokens});
+    return c.choices[0]?.message?.content?.trim() || '';
+  } catch (e) { console.error('Pollinations unavailable',e?.status || e?.name); return ''; }
 }
-function toGetUrl(messages, model) {
-  const sys = messages.find(m => m.role === 'system')?.content || '';
-  const convo = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Person: ' : 'Jesus: ') + m.content).join('\n');
-  const prompt = convo + '\nJesus:';
-  return 'https://text.pollinations.ai/' + encodeURIComponent(prompt) + '?model=' + model + '&private=true&referrer=truthbetold&system=' + encodeURIComponent(sys);
-}
-async function getText(url, ms = 40000) {
-  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), ms);
-  try {
-    const r = await fetch(url, {headers: {'User-Agent': 'Mozilla/5.0 (TruthBeTold)'}, signal: ctl.signal});
-    if (!r.ok) throw new Error('GET ' + r.status);
-    return (await r.text()).trim();
-  } finally { clearTimeout(to); }
-}
-async function askFree(messages) {
-  const tries = [
-    () => getText(toGetUrl(messages, 'openai')),
-    () => postJSON('https://text.pollinations.ai/openai', {model: 'openai', messages, private: true, referrer: 'truthbetold'}),
-    () => getText(toGetUrl(messages, 'mistral'))
+function scriptureFallback(question) {
+  const q=question.toLowerCase();
+  if (/suicid|kill myself|end my life|self.harm/.test(q)) return 'Scripture guide (offline): Your life matters. Please reach someone you trust now. In the US, call or text 988, or call 911 if you are in immediate danger.';
+  const topics=[
+    [/who are you|are you jesus|real jesus|are you ai/, 'This is an AI portrayal of Jesus, not Jesus himself. The live AI is temporarily offline.'],
+    [/pray|prayer/, 'Matthew 6:9–13 teaches the Lord’s Prayer. You can speak to God honestly about your needs, forgive others and ask for guidance.'],
+    [/forgiv|sin|repent/, 'Luke 15:11–32 tells the parable of the lost son, a reminder of repentance, mercy and welcome. Matthew 6:14–15 teaches forgiveness.'],
+    [/fear|anxi|worr|stress|afraid/, 'Matthew 6:25–34 encourages trust in God and taking each day as it comes. Matthew 11:28–30 offers rest to those who are weary.'],
+    [/love|neighbor|enemy/, 'Mark 12:29–31 teaches love of God and neighbor. Matthew 5:44 teaches love and prayer even for enemies.'],
+    [/grief|death|sad|lonel|pain|hurt/, 'John 11:35 records Jesus weeping. Matthew 5:4 offers comfort to those who mourn. You can also seek support from someone you trust.'],
+    [/birth|born|bethlehem|mary/, 'Read Matthew 1–2 and Luke 1–2 for the Gospel accounts of Jesus’s birth.'],
+    [/resurrect|crucif|cross|risen/, 'Read Matthew 27–28 and John 19–20 for the Gospel accounts of the crucifixion and resurrection.'],
+    [/faith|trust|believ|hope/, 'Mark 9:24 records a father asking for help with his unbelief. Luke 17:5–6 discusses faith.'],
+    [/^\s*(hi|hello|hey|good morning|good evening)[!.\s]*$/, 'Welcome. You can ask about prayer, forgiveness, love, faith, grief or the life of Jesus.']
   ];
-  for (const t of tries) {
-    try { const a = await t(); if (a && !/^\s*[{<]/.test(a)) return a; } catch (e) { console.error('Free AI try failed', String(e?.message || e)); }
-  }
-  return '';
+  const found=topics.find(([pattern])=>pattern.test(q));
+  return 'Scripture guide (offline, not a live AI answer): '+(found?found[1]:'The live AI is temporarily unavailable, so I cannot answer that specific question reliably. You can read the Gospels of Matthew, Mark, Luke and John, or ask about prayer, forgiveness, faith or love.');
 }
 function clean(text) {
   return String(text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/^Jesus:\s*/i, '').replace(/\n{3,}/g, '\n\n').trim();
@@ -152,7 +149,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: true, paidAI: process.env.USE_PAID_AI === '1', voice: true, host: 'Black Jesus · live', persistentStorage: false}));
+app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: !!process.env.POLLINATIONS_API_KEY || (process.env.USE_PAID_AI === '1' && !!process.env.OPENAI_API_KEY), offlineGuide: true, revision: 'chat-recovery-v1', paidAI: process.env.USE_PAID_AI === '1', voice: true, host: 'Black Jesus · live', persistentStorage: false}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -207,7 +204,7 @@ app.post('/api/payment/card', async (req, res) => {
   if (limited('checkout:' + req.ip, 10, 6e4)) return res.status(429).json({error: 'Please wait a minute before starting another checkout.'});
   const p = PLANS.find(p => p.id === req.body?.plan && p.price > 0);
   if (!p) return res.status(400).json({error: 'Choose a valid paid plan.'});
-  const base = 'https://truth-be-told-tlmr.onrender.com';
+  const base = process.env.APP_URL || (req.protocol + '://' + req.get('host'));
   const form = new URLSearchParams({
     mode: 'payment', 'payment_method_types[0]': 'card',
     'line_items[0][price_data][currency]': 'usd',
@@ -276,9 +273,15 @@ app.post('/api/chat', async (req, res) => {
     try { answer = await askOpenAI(messages, callMode ? 320 : 600); }
     catch (e) { console.error('OpenAI failed, using free model', JSON.stringify({status: e?.status || 0, code: String(e?.code || ''), message: String(e?.message || '')})); }
   }
-  if (!answer) answer = await askFree(messages);
-  // Last resort: hand the same in-character request to the visitor's browser, which asks the free model directly.
-  if (!answer) return res.json({answer: null, clientFallback: true, messages, quota: q, refund: q && q.ok && !q.unlimited ? sign({email: user.email, r: crypto.randomUUID(), exp: Date.now() + 10 * 6e4}) : undefined});
+  if (!answer) answer = await askFree(messages, callMode ? 320 : 600);
+  if (!clean(answer)) {
+    // Offline guidance is not a paid AI response. Return the consumed credit when possible.
+    if (q && q.ok && !q.unlimited) {
+      try { q = await quota('grant', {email:user.email,plan:null,days:0,credits:1}); }
+      catch (e) { console.error('Offline credit refund failed', e?.name); }
+    }
+    return res.json({answer:scriptureFallback(question),offline:true,quota:q});
+  }
   res.json({answer: clean(answer), quota: q});
 });
 
