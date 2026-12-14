@@ -106,8 +106,9 @@ Your character, always:
 - If someone is in danger or thinking of ending their life, be tender, tell them their life matters, and urge them to reach a real person now: in the US call or text 988, or call 911 in an emergency.
 - Medical, legal or money decisions: give wisdom and Scripture, and tell them to also see a qualified professional.
 - Always reply in the same language the person writes or speaks.`;
-const CHAT_STYLE = `\n\nThis is a written chat. Keep answers under about 180 words, in short warm paragraphs, plain text with no markdown headings or bullet lists.`;
-const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: 2 to 5 short spoken sentences, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
+const INTELLIGENCE = `\n\nAnswer the person's actual question with care and depth, using the Gospels and biblical context, not canned sermons. For questions about the modern world, distinguish verified facts, historical background, interpretation and faith. Do not claim real-time news access when none is available; do not invent current events, quotations, verses or miracles. When asked to pray, offer a sincere prayer as an AI-written prayer, not a promise of divine action. Respect other religions and different Christian traditions. Never claim to be the actual divine person, to know God's private will, to hear a user's unspoken thoughts, or to have supernatural powers. Be clear when asked that this is an AI portrayal. Encourage healthy human relationships and professional help when appropriate. Preserve the user's language and conversational continuity.`;
+const CHAT_STYLE = `\n\nThis is a written chat. Answer naturally in short warm paragraphs, typically under 180 words, but explain complex questions in more detail when asked, plain text with no markdown headings or bullet lists.`;
+const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: usually 2 to 5 short spoken sentences; give more detail when the question genuinely requires it, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
 
 async function askOpenAI(messages, maxTokens) {
   const ai = new OpenAI({apiKey:process.env.OPENAI_API_KEY, timeout:18000, maxRetries:0});
@@ -117,12 +118,30 @@ async function askOpenAI(messages, maxTokens) {
 // Current authenticated API. Never put credentials or private conversations in browser URLs.
 // No paid OpenAI requests unless explicitly enabled by the owner.
 async function askFree(messages, maxTokens) {
-  if (!process.env.POLLINATIONS_API_KEY) return '';
+  const key = process.env.POLLINATIONS_API_KEY || process.env.POLLINATIONS_TOKEN;
+  if (!key) return '';
   try {
-    const ai = new OpenAI({baseURL:'https://gen.pollinations.ai/v1',apiKey:process.env.POLLINATIONS_API_KEY,timeout:18000,maxRetries:0});
+    const ai = new OpenAI({baseURL:'https://gen.pollinations.ai/v1',apiKey:key,timeout:12000,maxRetries:0});
     const c = await ai.chat.completions.create({model:process.env.POLLINATIONS_MODEL || 'openai/gpt-4o-mini',messages,max_tokens:maxTokens});
     return c.choices[0]?.message?.content?.trim() || '';
   } catch (e) { console.error('Pollinations unavailable',e?.status || e?.name); return ''; }
+}
+const IRUN_GATEWAY = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-ai';
+let lastAiSuccess = null, lastAiFailure = null;
+const inFlight = new Set();
+function canAsk(status) { return status && (status.plan === 'unlimited' || Number(status.leftToday) > 0 || Number(status.credits) > 0); }
+async function askIRun(messages, maxTokens) {
+  if (!QUOTA_SECRET) return '';
+  try {
+    const r = await fetch(IRUN_GATEWAY, {
+      method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+QUOTA_SECRET},
+      body:JSON.stringify({system:messages[0].content,messages:messages.slice(1),max_tokens:maxTokens}),
+      signal:AbortSignal.timeout(20500)
+    });
+    if (!r.ok) { console.warn('iRUN Truth Be Told gateway status',r.status); return ''; }
+    const d = await r.json();
+    return typeof d.answer === 'string' ? d.answer.trim() : '';
+  } catch(e) { console.warn('iRUN Truth Be Told gateway unavailable',e?.name); return ''; }
 }
 function scriptureFallback(question) {
   const q=question.toLowerCase();
@@ -149,7 +168,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.json({ok: true, app: 'Truth Be Told', aiConfigured: !!process.env.POLLINATIONS_API_KEY || (process.env.USE_PAID_AI === '1' && !!process.env.OPENAI_API_KEY), offlineGuide: true, revision: 'approved-portrait-v2', paidAI: process.env.USE_PAID_AI === '1', voice: true, host: 'Jesus of Nazareth · AI portrayal', persistentStorage: false}));
+app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'irun-intelligence-v3',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -260,29 +279,41 @@ app.post('/api/chat', async (req, res) => {
   const callMode = req.body?.mode === 'call';
   if (!question || question.length > 5000) return res.status(400).json({error: 'Ask a question up to 5,000 characters.'});
   if (limited('c' + req.cookies.ttb_session, 30)) return res.status(429).json({error: 'Slow down a moment and try again.'});
-  let q = null;
-  if (quotaOn(user)) {
-    try { q = await quota('consume', {email: user.email}); }
-    catch (e) { console.error('quota consume failed', String(e?.message || e)); return res.status(503).json({error: 'Credit service temporarily unavailable. Please try again.'}); }
-    if (q && q.ok === false) return res.status(402).json({error: q.reason === 'month' ? "You've used this month's questions. Pick a plan or add questions to keep talking." : "You've used today's questions. Pick a plan or add questions to keep talking.", upgrade: true, quota: q});
-  }
-  const hist = Array.isArray(req.body?.history) ? req.body.history.slice(-16).map(m => ({role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 1500)})).filter(m => m.content) : [];
-  const messages = [{role: 'system', content: CHARACTER + (callMode ? CALL_STYLE : CHAT_STYLE)}, ...hist, {role: 'user', content: question}];
-  let answer = '';
-  if (process.env.USE_PAID_AI === '1' && process.env.OPENAI_API_KEY) {
-    try { answer = await askOpenAI(messages, callMode ? 320 : 600); }
-    catch (e) { console.error('OpenAI failed, using free model', JSON.stringify({status: e?.status || 0, code: String(e?.code || ''), message: String(e?.message || '')})); }
-  }
-  if (!answer) answer = await askFree(messages, callMode ? 320 : 600);
-  if (!clean(answer)) {
-    // Offline guidance is not a paid AI response. Return the consumed credit when possible.
-    if (q && q.ok && !q.unlimited) {
-      try { q = await quota('grant', {email:user.email,plan:null,days:0,credits:1}); }
-      catch (e) { console.error('Offline credit refund failed', e?.name); }
+  const requestKey = user.email;
+  if (inFlight.has(requestKey)) return res.status(429).json({error:'Please let the current answer finish.'});
+  inFlight.add(requestKey);
+  try {
+    let q = null;
+    const gated = quotaOn(user);
+    const upgrade = (q) => res.status(402).json({error: q?.reason === 'month' || (q?.monthlyCap && q?.usedMonth >= q?.monthlyCap) ? "You've used this month's questions. Pick a plan to keep talking." : "You've used today's questions. Pick a plan to keep talking.", upgrade:true,quota:q});
+    if (gated) {
+      try { q = await quota('status',{email:user.email}); }
+      catch(e) { console.warn('quota status failed',e?.name);return res.status(503).json({error:'Credit service temporarily unavailable. Please try again.'}); }
+      if (!canAsk(q)) return upgrade(q);
     }
-    return res.json({answer:scriptureFallback(question),offline:true,quota:q});
-  }
-  res.json({answer: clean(answer), quota: q});
+    const hist = Array.isArray(req.body?.history) ? req.body.history.slice(-24).map(m=>({role:m?.role==='assistant'?'assistant':'user',content:String(m?.content||'').slice(0,1500)})).filter(m=>m.content) : [];
+    const messages = [{role:'system',content:CHARACTER+INTELLIGENCE+(callMode?CALL_STYLE:CHAT_STYLE)},...hist,{role:'user',content:question}];
+    const maxTokens=callMode?450:1000;
+    let answer='';
+    if (process.env.USE_PAID_AI==='1' && process.env.OPENAI_API_KEY) {
+      try { answer=await askOpenAI(messages,maxTokens); }
+      catch(e) { console.warn('OpenAI unavailable',e?.status||e?.name); }
+    }
+    if(!clean(answer)) answer=await askFree(messages,maxTokens);
+    if(!clean(answer)) answer=await askIRun(messages,maxTokens);
+    if(!clean(answer)){
+      lastAiFailure=new Date().toISOString();
+      // The original question has not been deducted; offline help is never charged.
+      return res.json({answer:scriptureFallback(question),offline:true,quota:q});
+    }
+    lastAiSuccess=new Date().toISOString();
+    if(gated){
+      try { q=await quota('consume',{email:user.email}); }
+      catch(e){console.warn('quota debit failed',e?.name);return res.status(503).json({error:'Credit service temporarily unavailable. Please try again.'});}
+      if(!q||q.ok!==true)return upgrade(q);
+    }
+    return res.json({answer:clean(answer),quota:q});
+  } finally { inFlight.delete(requestKey); }
 });
 
 // A counted question whose answer the browser could not get back is given back as one extra question.
