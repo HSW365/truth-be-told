@@ -212,3 +212,7 @@ dialog form{position:relative}
 /* One framing for every layer, so the still, idle loop and talking video line up exactly with no ghost while they switch */
 .hero-media img,.stage img,.hero-media video,.stage video{object-position:center 22%}
 .stage #vIdle{opacity:1}
+/* Video call button sits beside Hands-free so it never covers his live captions */
+.cam-btn{top:calc(max(14px,env(safe-area-inset-top)) + 48px);left:120px}
+@media(min-width:761px){.cam-btn{left:calc(max(14px,calc(50% - 28.125vh + 14px)) + 106px)}}
+.live-who img,img.mini,img.dlg-face{object-position:center 33%}
