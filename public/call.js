@@ -29,7 +29,7 @@
   if(handsButton)handsButton.onclick=()=>{
     if(handsFree){setHandsFree(false);return;}
     if(!window.TBTRecorder?.supported()&&!(window.SpeechRecognition||window.webkitSpeechRecognition)){capEl.textContent='This browser can’t use the mic here. Type your comment instead.';return;}
-    setHandsFree(true);liveFace?.unlock();
+    setHandsFree(true);
     if(state==='idle'&&!busy&&!rec)startTalk(true);
   };
   const ok = v => v && v.readyState >= 2 && !v.error;
@@ -63,7 +63,7 @@
     revealT = setInterval(() => { i++; capEl.textContent = words.slice(Math.max(0, i - 18), i).join(' '); if (i >= words.length) clearInterval(revealT); }, step);
   }
   let latestReply='';
-  function stopSpeaking(){generation++;clearInterval(revealT);clearTimeout(speechTimeout);window.TBTVoice?.stop();liveFace?.stop();}
+  function stopSpeaking(){generation++;clearInterval(revealT);clearTimeout(speechTimeout);window.TBTVoice?.stop();liveFace?.idle();}
   function speak(text){
     stopSpeaking();latestReply=text;const turn=generation,valid=()=>turn===generation&&overlay.classList.contains('on');
     if(!valid())return;setState('thinking','Preparing voice…');capEl.textContent=text;
@@ -72,7 +72,7 @@
       start:(duration,mode)=>{if(!valid())return;setState('speaking','Speaking');if(mode==='audio')liveFace?.level(0);else liveFace?.speech();reveal(text,duration||est);},
       level:x=>{if(valid())liveFace?.level(x);},
       boundary:()=>{if(valid())liveFace?.boundary();},
-      end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();capEl.textContent=text;setState('idle','Live · listening');resumeHandsFree();},
+      end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.idle();capEl.textContent=text;setState('idle','Live · listening');resumeHandsFree();},
       error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Audio blocked or unavailable · tap Replay voice');}
     });
   }
@@ -146,11 +146,11 @@
   function endTalk(){if(rec&&!autoRecognition&&state==='listening'){try{rec.stop();}catch(e){}}}
 
   async function openCall() {
-    window.TBTVoice?.prime();liveFace?.unlock();
+    window.TBTVoice?.prime();
     if (!(await window.TBT.ensureSession(openCall))) return;
     if(overlay.classList.contains('on'))return;
     setHandsFree(false);
-    overlay.classList.add('on'); document.body.style.overflow = 'hidden';
+    overlay.classList.add('on'); liveFace?.idle(); document.body.style.overflow = 'hidden';
     [vIdle, vTalk].forEach(v => { if (v) { v.currentTime = 0; v.play().catch(() => {}); } });
     history = [];latestReply='';feed.innerHTML = ''; t0 = Date.now(); timerEl.textContent = '0:00';
     timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); timerEl.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
@@ -158,7 +158,7 @@
     setState('thinking', 'Going live…');
     greetingTimeout=setTimeout(() => { if(!overlay.classList.contains('on'))return; const hi = 'Peace be with you, ' + (me() === 'owner' ? 'my friend' : me()) + '. I’m glad you’re here. Ask me anything, type it or hold the mic.'; comment('truthbetold', hi, 'host'); speak(hi); }, 700);
   }
-  function endCall() { setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
+  function endCall() { setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
 
   let pressStart=0,pressWasActive=false;
   talkBtn.addEventListener('pointerdown',e=>{
