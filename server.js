@@ -185,7 +185,7 @@ app.post('/api/session', (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 200) return res.status(400).json({error: 'Enter a valid email.'});
   if (limited('signup' + req.ip, 20, 36e5)) return res.status(429).json({error: 'Too many tries. Try again later.'});
-  // The owner address only ever opens full access through the Owner login (email + PIN).
+  // The owner address only ever opens full access through the Owner login (PIN only).
   const pv = !!req.body?.preview || !!userFrom(req)?.pv;
   startSession(req, res, {email, owner: false, pv});
   res.json(view({email, owner: false, pv}));
@@ -196,15 +196,14 @@ async function pinCall(body) {
   const r = await fetch(OWNER_PIN_API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   return r.json().catch(() => ({}));
 }
-// Owner login: his email + his owner PIN, both checked on the server.
+// Owner login: existing PIN verified by the server-side owner service.
 app.post('/api/owner/login', async (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
   const pin = String(req.body?.pin || '').trim();
   if (limited('owner' + req.ip, 6, 10 * 6e4)) return res.status(429).json({error: 'Too many tries. Wait 10 minutes.'});
-  if (email !== OWNER_EMAIL || !/^\d{6,10}$/.test(pin)) return res.status(401).json({error: 'Email or PIN is not right.'});
+  if (!/^\d{6,10}$/.test(pin)) return res.status(401).json({error: 'PIN is not right.'});
   try {
     const d = await pinCall({a: 'login', pin});
-    if (!d?.ok || !d.token) return res.status(401).json({error: d?.needSetup ? 'Owner PIN is not set up yet.' : 'Email or PIN is not right.'});
+    if (!d?.ok || !d.token) return res.status(401).json({error: d?.needSetup ? 'Owner PIN is not set up yet.' : 'PIN is not right.'});
     startSession(req, res, {email: OWNER_EMAIL, owner: true});
     res.json({authenticated: true, email: OWNER_EMAIL, owner: true, subscribed: true, token: d.token});
   } catch (e) { res.status(502).json({error: 'Owner check is unavailable. Try again.'}); }
