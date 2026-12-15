@@ -216,3 +216,4 @@ dialog form{position:relative}
 .cam-btn{top:calc(max(14px,env(safe-area-inset-top)) + 48px);left:120px}
 @media(min-width:761px){.cam-btn{left:calc(max(14px,calc(50% - 28.125vh + 14px)) + 106px)}}
 .live-who img,img.mini,img.dlg-face{object-position:center 33%}
+@media(min-width:761px){#liveReplay{right:max(14px,calc(50% - 28.125vh + 14px))!important}}

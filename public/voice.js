@@ -55,24 +55,32 @@
     }
     function device(){
     deviceTried=true;
-    const next=()=>{if(fallback||completed||!valid())return;if(ios&&!directReplay){error();}else wav();};
-    if('speechSynthesis' in window&&'SpeechSynthesisUtterance' in window){
-      try{
-        const u=new SpeechSynthesisUtterance(text);utterance=u;
-        const lang=navigator.language||'en-US',voices=speechSynthesis.getVoices(),local=voices.filter(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()));
-        const chosen=local.find(v=>/(daniel|aaron|alex|fred|andrew|guy|david|male)/i.test(v.name))||local.find(v=>v.localService)||local[0];
-        if(chosen)u.voice=chosen;u.lang=chosen?.lang||lang;u.rate=.91;u.pitch=.87;u.volume=1;
-        u.onstart=()=>{if(!valid()||fallback)return;clearTimeout(timer);begin(undefined,'device');timer=setTimeout(()=>{if(valid()&&!completed){stop();cb.error?.();}},Math.max(30000,text.length*130));};
+    const next=()=>{if(fallback||completed||!valid())return;wav();};
+    if(!('speechSynthesis' in window&&'SpeechSynthesisUtterance' in window)){next();return;}
+    try{
+      // Speak sentence by sentence: iPhone and Chrome both cut very long single utterances short.
+      const parts=(text.match(/[^.!?…]+[.!?…]+["”’)]*|[^.!?…]+$/g)||[text]).map(x=>x.trim()).filter(Boolean);
+      const lang=navigator.language||'en-US',voices=speechSynthesis.getVoices(),local=voices.filter(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()));
+      const chosen=local.find(v=>/(daniel|aaron|arthur|alex|fred|andrew|guy|david|male)/i.test(v.name))||local.find(v=>v.localService)||local[0];
+      let i=0;
+      const say=()=>{
+        if(!valid()||fallback||completed)return;
+        if(i>=parts.length){done();return;}
+        const u=new SpeechSynthesisUtterance(parts[i++]);utterance=u;
+        if(chosen)u.voice=chosen;u.lang=chosen?.lang||lang;u.rate=.93;u.pitch=.87;u.volume=1;
+        u.onstart=()=>{if(!valid()||fallback)return;if(!started){clearTimeout(timer);begin(undefined,'device');timer=setTimeout(()=>{if(valid()&&!completed){stop();cb.error?.();}},Math.max(30000,text.length*130));}};
         u.onboundary=()=>{if(valid()&&!fallback)cb.boundary?.();};
-        u.onend=()=>{if(!fallback){if(started)done();else next();}};
-        u.onerror=()=>{if(!fallback)next();};
-        timer=setTimeout(()=>{if(!started)next();},2200);
-        speechSynthesis.cancel();speechSynthesis.resume();speechSynthesis.speak(u);return;
-      }catch{}
-    }
+        u.onend=()=>{if(fallback||!valid())return;if(started)say();else next();};
+        u.onerror=e=>{if(fallback||!valid())return;if(e?.error==='interrupted'||e?.error==='canceled')return;if(started)say();else next();};
+        speechSynthesis.speak(u);
+      };
+      timer=setTimeout(()=>{if(!started)next();},2500);
+      speechSynthesis.cancel();speechSynthesis.resume();say();return;
+    }catch{}
     next();
     }
-    if(ios&&!directReplay)wav();else device();
+    // The phone's own voice starts at once and needs no server; the server voice is the backup.
+    device();
   }
   document.addEventListener('pointerdown',prime,{capture:true,passive:true});
   document.addEventListener('touchend',prime,{capture:true,passive:true});
