@@ -15,7 +15,7 @@
 <link rel="icon" href="/hsw365media-logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=10">
+<link rel="stylesheet" href="/styles.css?v=11">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Truth Be Told","url":"https://truth-be-told-tlmr.onrender.com/","applicationCategory":"LifestyleApplication","description":"Talk live with an AI portrayal of Jesus grounded in the Gospels. Voice and chat, any language.","offers":{"@type":"Offer","price":"20","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"HSW365 Media","url":"https://hsw365.net"}}</script>
 </head>
 <body>
@@ -30,7 +30,7 @@
 <main>
 <section class="hero">
   <div class="hero-media">
-    <img id="heroImg" src="/media/approved-portrait.webp" alt="Jesus, portrayed as a Black African man in a linen robe, looking at you" onerror="this.onerror=null;this.src='/media/portrait.jpg'">
+    <img id="heroImg" src="/media/portrait.jpg" alt="AI portrayal of Jesus"><video id="heroVideo" autoplay muted loop playsinline preload="auto" poster="/media/portrait.jpg"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
     
     <div class="shade"></div>
     <div class="live-pill"><span class="dot"></span> LIVE NOW</div>
@@ -147,10 +147,11 @@
 
 <div id="callOverlay" class="call live" data-state="idle" aria-live="polite">
   <div class="stage">
-    <img id="callPoster" src="/media/approved-portrait.webp" onerror="this.onerror=null;this.src='/media/portrait.jpg'" alt="">
+    <img id="callPoster" src="/media/portrait.jpg" alt="">
     
     
-    <canvas id="liveFaceCanvas" aria-hidden="true"></canvas>
+    <video id="vIdle" muted loop playsinline preload="auto" poster="/media/portrait.jpg"><source src="/media/jesus-idle.mp4" type="video/mp4"></video>
+    <video id="vTalk" muted loop playsinline preload="auto" poster="/media/portrait.jpg"><source src="/media/jesus-talk.mp4" type="video/mp4"></video>
     <div class="stage-shade"></div>
     <div class="live-quota" id="liveQuota"></div>
   </div>
@@ -174,11 +175,10 @@
   <div class="call-fine">AI portrayal of Jesus · based on the Gospels · type or tap the mic</div>
 </div>
 
-<script src="/voice.js?v=4"></script>
+<script src="/voice.js?v=5"></script>
 <script src="/mic.js?v=2"></script>
 <script src="/app.js?v=16"></script>
-<script src="/live-talking-face.js?v=3"></script>
-<script src="/call.js?v=15"></script>
+<script src="/call.js?v=16"></script>
 <script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
 </body>
 </html>
