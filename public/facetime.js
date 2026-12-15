@@ -11,6 +11,7 @@
   const pip=document.createElement('div');pip.className='self-pip';pip.innerHTML='<video playsinline muted autoplay></video><small>Only you see this</small>';
   overlay.append(pip);
   const selfVideo=pip.querySelector('video');
+  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   let camStream=null, micStream=null, ac=null, analyser=null, data=null, raf=0;
   let talking=false, lastVoice=0, voiceStart=0, lastNod=0, echoFloor=0, speakSince=0, loudSince=0;
 
@@ -18,7 +19,9 @@
   function nod(){const now=Date.now();if(now-lastNod<2200)return;lastNod=now;setCls('ft-nod',false);void overlay.offsetWidth;setCls('ft-nod',true);setTimeout(()=>setCls('ft-nod',false),900);}
 
   async function startMonitor(){
-    if(micStream||!navigator.mediaDevices?.getUserMedia)return;
+    // iOS cannot reliably maintain the speaker route with a second microphone stream.
+    // The primary recorder already handles listening and releases its tracks before playback.
+    if(ios||micStream||!navigator.mediaDevices?.getUserMedia)return;
     try{
       micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
       const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();await ac.resume();
