@@ -5,7 +5,7 @@
   function create(img,canvas){
     const ctx=canvas.getContext('2d');
     let frame=0, source=null, analyser=null, audioCtx=null, data=null, speaking=false, mode='', amount=0, last=0, start=0, pulseUntil=0;
-    let audio=null, externalLevel=0;
+    let audio=null, externalLevel=0, active=false, idleStart=0;
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
     function fit(){
       if(!img.naturalWidth)return;
@@ -13,11 +13,12 @@
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       ctx.drawImage(img,0,0,w,h);
     }
-    function draw(a){
+    function draw(a,t=performance.now()){
       if(!img.complete||!img.naturalWidth)return;
       const w=canvas.width,h=canvas.height;
-      ctx.drawImage(img,0,0,w,h);
-      if(a<.015)return;
+      ctx.clearRect(0,0,w,h);ctx.save();
+      const breath=Math.sin(t/2600), sway=Math.sin(t/3600);ctx.translate(w*.5+sway*w*.004,h*.5+breath*h*.003);ctx.rotate(sway*.006);ctx.scale(1.025+breath*.003,1.025+breath*.003);ctx.translate(-w*.5,-h*.5);ctx.drawImage(img,0,0,w,h);
+      if(a<.015){ctx.restore();return;}
       // Mouth geometry calibrated to Truth Be Told's approved square portrait.
       const cx=w*.518,cy=h*.455,rx=w*.080,ry=h*.037,opening=h*.021*a;
       ctx.save();
@@ -31,17 +32,17 @@
         ctx.fillStyle='#28110d';ctx.fillRect(x,cy-gap*.40,1,gap+.4);
         ctx.drawImage(img,x,cy,1,ry,x,cy+gap*.60,1,Math.max(.5,lower));
       }
-      ctx.restore();
+      ctx.restore();ctx.restore();
     }
     function stop(){
-      speaking=false;mode='';cancelAnimationFrame(frame);frame=0;amount=0;
+      active=false;speaking=false;mode='';cancelAnimationFrame(frame);frame=0;amount=0;
       if(source){try{source.disconnect();}catch(e){}source=null;}
       if(analyser){try{analyser.disconnect();}catch(e){}analyser=null;}
       if(audio){audio=null;}
       fit();canvas.classList.remove('active');
     }
     function tick(t){
-      if(!speaking)return;
+      if(!active)return;
       let target=0;
       if(mode==='audio'&&analyser&&audio&&!audio.paused&&!audio.ended){
         analyser.getByteTimeDomainData(data);
@@ -54,11 +55,11 @@
       }
       const dt=Math.min(50,Math.max(1,t-(last||t-16)));last=t;
       amount+=(target-amount)*(1-Math.exp(-dt/(target>amount?35:65)));
-      draw(amount);
+      draw(amount,t);
       frame=requestAnimationFrame(tick);
     }
     function begin(kind){
-      cancelAnimationFrame(frame);speaking=true;mode=kind;start=performance.now();last=0;pulseUntil=0;amount=0;
+      cancelAnimationFrame(frame);active=true;speaking=kind!=='idle';mode=kind;start=performance.now();last=0;pulseUntil=0;amount=0;
       fit();canvas.classList.add('active');frame=requestAnimationFrame(tick);
     }
     // Unlock from the click / microphone gesture, important on Safari.
@@ -81,7 +82,8 @@
     function boundary(){if(mode==='speech')pulseUntil=performance.now()+330;}
     img.addEventListener('load',fit);fit();
     function level(x){externalLevel=clamp(x||0,0,1);if(!speaking||mode!=='level')begin('level');}
-    return {unlock,attach,speech,boundary,stop,level};
+    function idle(){if(active&&mode==='idle')return;begin('idle');}
+    return {unlock,attach,speech,boundary,stop,level,idle,close:stop};
   }
   global.IRUNLiveTalkingFace={create};
 })(window);
