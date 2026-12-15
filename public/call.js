@@ -103,7 +103,7 @@
       setState('listening','Allow microphone access…');capEl.textContent='';
       let recording;
       const clear=()=>{if(rec!==recording)return false;rec=null;autoRecognition=false;talkBtn.classList.remove('held');return overlay.classList.contains('on');};
-      recording=window.TBTRecorder.record({automatic,
+      recording=window.TBTRecorder.record({automatic:true,
         onReady:()=>{if(rec===recording){setState('listening','Listening to you…');talkBtn.classList.add('held');}},
         onProcessing:()=>{if(rec===recording){setState('thinking','Transcribing your question…');talkBtn.classList.remove('held');}},
         onText:q=>{if(clear()){input.value='';emptyTurns=0;ask(q);}},
@@ -119,7 +119,7 @@
     clearTimeout(greetingTimeout);clearTimeout(autoMicTimer);stopSpeaking();heard='';
     const recognition=new SR();rec=recognition;autoRecognition=automatic;
     recognition.lang=navigator.language||'en-US';
-    recognition.interimResults=true;recognition.continuous=!automatic;
+    recognition.interimResults=true;recognition.continuous=false;
     recognition.onresult=e=>{
       if(rec!==recognition)return;
       heard=Array.from(e.results).map(r=>r[0].transcript).join(' ').trim();input.value=heard;
@@ -128,7 +128,7 @@
       if(rec!==recognition)return;
       if(e.error==='no-speech')return;
       const message=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Your microphone is blocked. Allow it, or type your comment.':'Microphone unavailable. Type your comment instead.';
-      rec=null;autoRecognition=false;setHandsFree(false);setState('idle','Live · listening');capEl.textContent=message;
+      rec=null;autoRecognition=false;window.TBTRecorder?.reset();setHandsFree(false);setState('idle','Live · listening');capEl.textContent=message+' Tap mic again to retry.';
     };
     recognition.onend=()=>{
       if(rec!==recognition)return;
