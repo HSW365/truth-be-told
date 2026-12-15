@@ -5,6 +5,7 @@ import OpenAI from 'openai';
 import {EdgeTTS} from 'edge-tts-universal';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import {checkScripture} from './scripture.js';
 import {fileURLToPath} from 'node:url';
 
 const app = express();
@@ -321,7 +322,7 @@ app.post('/api/chat', async (req, res) => {
       catch(e){console.warn('quota debit failed',e?.name);return res.status(503).json({error:'Credit service temporarily unavailable. Please try again.'});}
       if(!q||q.ok!==true)return upgrade(q);
     }
-    return res.json({answer:clean(answer),quota:q});
+    return res.json({answer:checkScripture(clean(answer),__dirname),quota:q});
   } finally { inFlight.delete(requestKey); }
 });
 
@@ -387,4 +388,4 @@ app.post('/api/speak',async(req,res)=>{
 });
 
 app.get('*', (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
-app.listen(PORT, () => console.log('Truth Be Told listening on ' + PORT));
+app.listen(PORT, () => { console.log('Truth Be Told listening on ' + PORT); setTimeout(() => checkScripture('“warm up” (John 1:1)', __dirname), 500); });

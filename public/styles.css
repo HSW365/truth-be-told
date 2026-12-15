@@ -107,7 +107,7 @@ dialog form{position:relative}
  .call-caption{bottom:180px;font-size:17px}
 }
 /* wide screens: keep the whole face in frame on calls (portrait video centered over a soft blurred backdrop) */
-.stage:before{content:"";position:absolute;inset:-40px;background:url(/media/approved-portrait.webp) center 20%/cover;filter:blur(28px) brightness(.45)}
+.stage:before{content:"";position:absolute;inset:-40px;background:url(/media/jesus-frame.jpg) center 20%/cover;filter:blur(28px) brightness(.45)}
 @media (min-aspect-ratio:3/4){
  .stage img,.stage video{left:50%;right:auto;width:min(100vw,56.25vh);transform:translateX(-50%);object-fit:cover;object-position:center}
 }
@@ -208,3 +208,7 @@ dialog form{position:relative}
 .live.ft-video #liveReplay{top:calc(max(14px,env(safe-area-inset-top)) + 196px)}
 @media(min-width:761px){.self-pip{right:max(14px,calc(50% - 28.125vh + 14px))}}
 @media(prefers-reduced-motion:reduce){.live #callPoster,.live .stage video,.live #liveFaceCanvas{animation:none!important}}
+
+/* One framing for every layer, so the still, idle loop and talking video line up exactly with no ghost while they switch */
+.hero-media img,.stage img,.hero-media video,.stage video{object-position:center 22%}
+.stage #vIdle{opacity:1}

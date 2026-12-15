@@ -62,7 +62,7 @@ function quotaText(q) {
   if (q.dailyCap == null) return '';
   if (q.usedCredit) return 'Used 1 extra question · ' + q.credits + ' left';
   const left = Math.max(0, q.leftToday);
-  return left.toLocaleString() + ' questions left today' + (q.credits ? ' · +' + q.credits + ' extra' : '');
+  return left.toLocaleString() + (left === 1 ? ' question' : ' questions') + ' left today' + (q.credits ? ' · +' + q.credits + ' extra' : '');
 }
 function showQuota(q) {
   lastQuota = q; const t = quotaText(q);
