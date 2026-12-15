@@ -115,9 +115,8 @@
     <button class="x" type="button" id="ownerClose" aria-label="Close">×</button>
     <img src="/hsw365media-logo.jpg" alt="HSW365 Media" class="dlg-logo">
     <h3>Owner login</h3>
-    <p>Your owner email and PIN.</p>
-    <input id="ownerEmail" type="email" placeholder="Owner email" autocomplete="username" required>
-    <input id="ownerPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="PIN" autocomplete="current-password" required>
+    <p>Enter your private owner PIN.</p>
+    <input id="ownerPin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" minlength="6" maxlength="10" placeholder="PIN" autocomplete="current-password" required>
     <button class="btn primary wide" type="submit" id="ownerGo">Enter</button>
     <small id="ownerMsg" class="msg"></small>
   </form>
@@ -177,7 +176,7 @@
 
 <script src="/voice.js?v=1"></script>
 <script src="/mic.js?v=1"></script>
-<script src="/app.js?v=14"></script>
+<script src="/app.js?v=15"></script>
 <script src="/live-talking-face.js?v=2"></script>
 <script src="/call.js?v=12"></script>
 <script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
