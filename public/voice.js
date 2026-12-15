@@ -6,7 +6,7 @@
   function audioElement(){if(!sharedAudio){sharedAudio=new Audio();sharedAudio.playsInline=true;sharedAudio.setAttribute('playsinline','');sharedAudio.preload='auto';}return sharedAudio;}
   function silentWav(){const a=new Uint8Array(204), d=new DataView(a.buffer);for(const [offset,str] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<str.length;i++)a[offset+i]=str.charCodeAt(i);d.setUint32(4,196,true);d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);d.setUint32(40,160,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...a));}
   function prime(){
-    if(!media && !source && (!navigator.userActivation || navigator.userActivation.isActive)){try{if(navigator.audioSession)navigator.audioSession.type='playback';const a=audioElement();if(!a.src || a.paused){a.src=silentWav();a.load();a.play().catch(()=>{});}}catch{}}
+    if(!media && !source && (!navigator.userActivation || navigator.userActivation.isActive)){try{if(navigator.audioSession)navigator.audioSession.type='playback';const a=audioElement();if(!a.src){a.src=silentWav();a.load();a.play().catch(()=>{});}}catch{}}
     try{const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!ios){ctx ||= new AC();ctx.resume().catch(()=>{});if(!unlocked&&navigator.userActivation?.isActive!==false){const b=ctx.createBufferSource();b.buffer=ctx.createBuffer(1,1,22050);b.connect(ctx.destination);b.start(0);unlocked=true;}}}catch{}
     try{window.speechSynthesis?.getVoices();}catch{}
   }
@@ -46,7 +46,7 @@
         }
         const url=URL.createObjectURL(new Blob([bytes],{type:cachedType}));objectURL=url;const audio=audioElement();audio.pause();audio.src=url;audio.muted=false;audio.volume=1;media=audio;
         audio.onended=()=>{URL.revokeObjectURL(url);done();};audio.onerror=()=>{URL.revokeObjectURL(url);error();};
-        audio.onplaying=()=>{if(!valid())return;clearTimeout(timer);let prev=audio.currentTime;let stale=0;const check=()=>{if(!valid()||completed)return;if(audio.currentTime>prev+.015){stale=0;prev=audio.currentTime;if(!started)begin(Number.isFinite(audio.duration)?audio.duration*1000:undefined,'device');}else if(++stale>=30&&!audio.ended){audio.pause();if(!deviceTried){fallback=false;device();}else error();return;}raf=requestAnimationFrame(check);};raf=requestAnimationFrame(check);};
+        audio.onplaying=()=>{if(!valid())return;clearTimeout(timer);let prev=audio.currentTime;let lastProgress=performance.now();const check=()=>{if(!valid()||completed)return;if(audio.currentTime>prev+.015){lastProgress=performance.now();prev=audio.currentTime;if(!started)begin(Number.isFinite(audio.duration)?audio.duration*1000:undefined,'device');}else if(performance.now()-lastProgress>5000&&!audio.ended){audio.pause();if(!deviceTried){fallback=false;device();}else error();return;}raf=requestAnimationFrame(check);};raf=requestAnimationFrame(check);};
         try{await Promise.race([audio.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Playback timeout')),5000);})]);clearTimeout(timer);}catch(e){audio.onended=audio.onerror=audio.onplaying=null;audio.pause();media=null;URL.revokeObjectURL(url);throw e;}
       }catch(e){if(!deviceTried&&valid()&&!completed){fallback=false;device();}else error();}
     }
