@@ -364,6 +364,48 @@ app.post('/api/transcribe', express.raw({type:'application/octet-stream',limit:'
 });
 // Local speech synthesis: no third-party voice API or per-character fee.
 let localVoiceQueue=Promise.resolve();
+// Free natural voice through the iRun gateway (Groq Orpheus). Speaks in sentence-sized pieces
+// (the voice takes up to 200 characters at a time) and joins them into one WAV.
+function voicePieces(text) {
+  const out = [];
+  for (const sentence of (text.match(/[^.!?…]+[.!?…]+["”’)]*|[^.!?…]+$/g) || [text])) {
+    let t = sentence.trim();
+    while (t.length > 190) { let cut = t.lastIndexOf(',', 190); if (cut < 60) cut = t.lastIndexOf(' ', 190); if (cut < 1) cut = 190; out.push(t.slice(0, cut + 1).trim()); t = t.slice(cut + 1).trim(); }
+    if (t) out.push(t);
+  }
+  return out.slice(0, 14);
+}
+function wavParts(buf) {
+  if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF') return null;
+  let i = 12, fmt = null, data = null;
+  while (i + 8 <= buf.length) {
+    const id = buf.toString('ascii', i, i + 4); let size = buf.readUInt32LE(i + 4);
+    if (id === 'fmt ') fmt = buf.subarray(i + 8, i + 8 + size);
+    if (id === 'data') { if (size === 0 || size === 0xffffffff || i + 8 + size > buf.length) size = buf.length - i - 8; data = buf.subarray(i + 8, i + 8 + size); break; }
+    i += 8 + size + (size % 2);
+  }
+  return fmt && data ? {fmt, data} : null;
+}
+function joinWav(list) {
+  const parts = list.map(wavParts).filter(Boolean); if (!parts.length) return null;
+  const fmt = parts[0].fmt, data = Buffer.concat(parts.filter(p => p.fmt.equals(fmt)).map(p => p.data));
+  const head = Buffer.alloc(12 + 8 + fmt.length + 8);
+  head.write('RIFF', 0); head.writeUInt32LE(head.length - 8 + data.length, 4); head.write('WAVE', 8);
+  head.write('fmt ', 12); head.writeUInt32LE(fmt.length, 16); fmt.copy(head, 20);
+  head.write('data', 20 + fmt.length); head.writeUInt32LE(data.length, 24 + fmt.length);
+  return Buffer.concat([head, data]);
+}
+async function gatewayVoice(text) {
+  if (!QUOTA_SECRET) return null;
+  const pieces = voicePieces(text);
+  const one = async (t) => {
+    const r = await fetch(IRUN_GATEWAY, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + QUOTA_SECRET}, body: JSON.stringify({action: 'speak', text: t}), signal: AbortSignal.timeout(9000)});
+    if (!r.ok) throw Error('gateway voice ' + r.status);
+    return Buffer.from(await r.arrayBuffer());
+  };
+  const audio = joinWav(await Promise.all(pieces.map(one)));
+  return audio && audio.length > 1000 ? audio : null;
+}
 app.post('/api/speak',async(req,res)=>{
   const user=userFrom(req);
   if(!user)return res.status(401).json({error:'Sign in to continue.'});
@@ -372,16 +414,22 @@ app.post('/api/speak',async(req,res)=>{
   if(limited('s:'+user.email,30))return res.status(429).json({error:'Slow down a moment and try again.'});
   const lang=String(req.body?.language||'en').split('-')[0].toLowerCase();
   const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
-  // Prefer the original natural neural voice, with the local engine as an offline fallback.
+  const t0=Date.now();
+  // English: the free natural iRun voice first.
+  if(voice==='en'){
+    try{const audio=await gatewayVoice(text);if(audio){console.log('voice gateway',Date.now()-t0,'ms');return res.set({'Content-Type':'audio/wav','Cache-Control':'no-store','X-Voice-Engine':'gateway'}).send(audio);}}
+    catch(e){console.warn('Gateway voice unavailable',e?.message||e?.name);}
+  }
+  // Then the Microsoft neural voice, with the local engine as an offline fallback.
   if(process.env.NEURAL_TTS!=='0'){
     let timer;
     try{
       const tts=new EdgeTTS(text,TTS_VOICE,{rate:process.env.TTS_RATE||'-8%',pitch:process.env.TTS_PITCH||'-7Hz'});
-      const result=await Promise.race([tts.synthesize(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Neural voice timeout')),7500);})]);
+      const result=await Promise.race([tts.synthesize(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Neural voice timeout')),4000);})]);
       const audio=Buffer.from(await result.audio.arrayBuffer());
       if(audio.length<256)throw Error('Empty neural audio');
       return res.set({'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Voice-Engine':'neural'}).send(audio);
-    }catch(e){console.warn('Neural voice unavailable; using local voice',e?.name);}finally{clearTimeout(timer);}
+    }catch(e){console.warn('Neural voice unavailable; using local voice',e?.message||e?.name);}finally{clearTimeout(timer);}
   }
   try{
     const task=localVoiceQueue.then(async()=>{
