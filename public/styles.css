@@ -182,3 +182,12 @@ dialog form{position:relative}
 .handsfree{position:absolute;left:14px;top:calc(max(14px,env(safe-area-inset-top)) + 48px);z-index:5;border:1px solid #ffffff80;border-radius:999px;padding:6px 12px;background:#0007;color:#fff;font:600 12px Inter,sans-serif;cursor:pointer;backdrop-filter:blur(8px)}
 .handsfree[aria-pressed=true]{background:#fff;color:#17110d;border-color:#fff}
 @media(min-width:761px){.handsfree{left:max(14px,calc(50% - 28.125vh + 14px))}}
+
+/* Restore the original moving-video host; foreground is the video, not a warped photo. */
+.hero-media video,.stage video{object-position:center 22%}
+.stage video{transition:opacity .22s ease;pointer-events:none}
+.stage video.show{opacity:1}
+.hero-media video.on{opacity:1}
+.live .live-feed{max-height:20vh;pointer-events:none}
+.live .call-caption{font-size:clamp(14px,3.6vw,18px);line-height:1.4;max-height:16vh;background:rgba(0,0,0,.46);border-radius:12px;padding:8px 12px;bottom:145px}
+.live .call-caption:empty{display:none}
