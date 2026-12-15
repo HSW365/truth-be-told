@@ -178,7 +178,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'voice-conversation-v5',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
+app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'restored-video-neural-voice-v6',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -361,6 +361,17 @@ app.post('/api/speak',async(req,res)=>{
   if(limited('s:'+user.email,30))return res.status(429).json({error:'Slow down a moment and try again.'});
   const lang=String(req.body?.language||'en').split('-')[0].toLowerCase();
   const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
+  // Prefer the original natural neural voice, with the local engine as an offline fallback.
+  if(process.env.NEURAL_TTS!=='0'){
+    let timer;
+    try{
+      const tts=new EdgeTTS(text,TTS_VOICE,{rate:process.env.TTS_RATE||'-8%',pitch:process.env.TTS_PITCH||'-7Hz'});
+      const result=await Promise.race([tts.synthesize(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Neural voice timeout')),7500);})]);
+      const audio=Buffer.from(await result.audio.arrayBuffer());
+      if(audio.length<256)throw Error('Empty neural audio');
+      return res.set({'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Voice-Engine':'neural'}).send(audio);
+    }catch(e){console.warn('Neural voice unavailable; using local voice',e?.name);}finally{clearTimeout(timer);}
+  }
   try{
     const task=localVoiceQueue.then(async()=>{
       const mod=await import('text2wav');
