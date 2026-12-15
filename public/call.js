@@ -73,7 +73,7 @@
       level:x=>{if(valid())liveFace?.level(x);},
       boundary:()=>{if(valid())liveFace?.boundary();},
       end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();capEl.textContent=text;setState('idle','Live · listening');resumeHandsFree();},
-      error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Tap Replay voice to listen');}
+      error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Audio blocked or unavailable · tap Replay voice');}
     });
   }
   $('#liveReplay').onclick=()=>{window.TBTVoice.prime();if(latestReply&&!busy&&!rec)speak(latestReply);};
@@ -81,15 +81,15 @@
     q = (q || '').trim(); if (!q || busy) return; busy = true;
     clearTimeout(greetingTimeout);clearTimeout(autoMicTimer);
     if(rec){const old=rec;rec=null;autoRecognition=false;try{old.abort();}catch(e){}}
-    emptyTurns=0;stopSpeaking(); comment(me(), q, 'mine'); setState('thinking', 'Reading your comment…');
-    capEl.textContent = '';
+    emptyTurns=0;stopSpeaking(); comment(me(), q, 'mine'); setState('thinking', 'Question received · preparing answer…');
+    capEl.textContent = 'Heard: '+q;
     try {
       const answer = await window.TBT.askHost(q, history, 'call');
       if(!overlay.classList.contains('on')){busy=false;return;}
       history.push({role: 'user', content: q}, {role: 'assistant', content: answer}); history = history.slice(-16);
       comment('truthbetold', answer.length > 140 ? answer.slice(0, 137) + '…' : answer, 'host');
       speak(answer);
-    } catch (e) { setHandsFree(false);setState('idle', 'Live · listening'); capEl.textContent = e.message; }
+    } catch (e) { setHandsFree(false);setState('idle', 'Unable to answer · try again'); capEl.textContent = e.message; }
     busy = false;
     if(state==='idle')resumeHandsFree();
   }
@@ -106,7 +106,7 @@
       recording=window.TBTRecorder.record({automatic:true,
         onReady:()=>{if(rec===recording){setState('listening','Listening to you…');talkBtn.classList.add('held');}},
         onProcessing:()=>{if(rec===recording){setState('thinking','Transcribing your question…');talkBtn.classList.remove('held');}},
-        onText:q=>{if(clear()){input.value='';emptyTurns=0;ask(q);}},
+        onText:q=>{if(clear()){input.value='';emptyTurns=0;capEl.textContent='Heard: '+q;ask(q);}},
         onEmpty:()=>{if(clear()){setState('idle','Live · listening');capEl.textContent='No speech heard. Try the microphone again.';if(handsFree&&++emptyTurns<3)resumeHandsFree();else setHandsFree(false);}},
         onError:e=>{if(clear()){setHandsFree(false);setState('idle','Live · listening');capEl.textContent=e?.name==='NotAllowedError'?'Allow microphone access in your browser, or open this site in Safari.':(e?.message||'Microphone unavailable.');}}
       });
