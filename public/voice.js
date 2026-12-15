@@ -2,8 +2,11 @@
 (function(){
   let ctx=null, source=null, media=null, utterance=null, controller=null, generation=0, timer=null, raf=0;
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  let unlocked=false;
+  let unlocked=false, sharedAudio=null, objectURL=null, cachedText='', cachedBytes=null, cachedType='audio/wav';
+  function audioElement(){if(!sharedAudio){sharedAudio=new Audio();sharedAudio.playsInline=true;sharedAudio.setAttribute('playsinline','');sharedAudio.preload='auto';}return sharedAudio;}
+  function silentWav(){const a=new Uint8Array(204), d=new DataView(a.buffer);for(const [offset,str] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<str.length;i++)a[offset+i]=str.charCodeAt(i);d.setUint32(4,196,true);d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);d.setUint32(40,160,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...a));}
   function prime(){
+    if(!media && !source && (!navigator.userActivation || navigator.userActivation.isActive)){try{if(navigator.audioSession)navigator.audioSession.type='playback';const a=audioElement();if(!a.src){a.src=silentWav();a.play().catch(()=>{});}}catch{}}
     try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){ctx ||= new AC();ctx.resume().catch(()=>{});if(!unlocked&&navigator.userActivation?.isActive!==false){const b=ctx.createBufferSource();b.buffer=ctx.createBuffer(1,1,22050);b.connect(ctx.destination);b.start(0);unlocked=true;}}}catch{}
     try{window.speechSynthesis?.getVoices();}catch{}
   }
@@ -11,7 +14,8 @@
     generation++;clearTimeout(timer);cancelAnimationFrame(raf);
     controller?.abort();controller=null;
     if(source){try{source.stop();}catch{}source=null;}
-    if(media){media.pause();media=null;}
+    if(media){media.onended=media.onerror=media.onplaying=null;media.pause();media=null;}
+    if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null;}
     if(utterance){try{window.speechSynthesis.cancel();}catch{}utterance=null;}
   }
   function play(text,cb={}){
@@ -25,9 +29,9 @@
       if(utterance){utterance.onend=null;utterance.onerror=null;utterance.onstart=null;utterance.onboundary=null;try{speechSynthesis.cancel();}catch{}utterance=null;}
       try{
         controller=new AbortController();timer=setTimeout(()=>controller?.abort(),15000);
-        const r=await fetch('/api/speak',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:navigator.language||'en'}),signal:controller.signal});
-        if(!r.ok)throw Error('voice');
-        const bytes=await r.arrayBuffer();clearTimeout(timer);if(!valid())return;
+        let bytes=cachedText===text?cachedBytes:null;
+        if(!bytes){const r=await fetch('/api/speak',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:navigator.language||'en'}),signal:controller.signal});
+        if(!r.ok)throw Error('Voice server returned '+r.status);bytes=await r.arrayBuffer();if(!valid())return;cachedText=text;cachedBytes=bytes;cachedType=r.headers.get('Content-Type')||'audio/wav';}clearTimeout(timer);if(!valid())return;
         if(ctx){
           try{
             await Promise.race([ctx.resume(),new Promise(resolve=>setTimeout(resolve,1000))]);if(ctx.state!=='running')throw Error('Audio blocked');
@@ -40,10 +44,10 @@
             return;
           }catch(e){if(!valid())return;source=null;}
         }
-        const url=URL.createObjectURL(new Blob([bytes],{type:r.headers.get('Content-Type')||'audio/wav'}));const audio=new Audio(url);audio.playsInline=true;audio.volume=1;media=audio;
+        const url=URL.createObjectURL(new Blob([bytes],{type:cachedType}));objectURL=url;const audio=audioElement();audio.pause();audio.src=url;audio.muted=false;audio.volume=1;media=audio;
         audio.onended=()=>{URL.revokeObjectURL(url);done();};audio.onerror=()=>{URL.revokeObjectURL(url);error();};
-        audio.onplaying=()=>begin(Number.isFinite(audio.duration)?audio.duration*1000:undefined,'device');
-        try{await audio.play();}catch(e){URL.revokeObjectURL(url);throw e;}
+        audio.onplaying=()=>{clearTimeout(timer);begin(Number.isFinite(audio.duration)?audio.duration*1000:undefined,'device');};
+        try{await Promise.race([audio.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Playback timeout')),5000);})]);clearTimeout(timer);}catch(e){audio.onended=audio.onerror=audio.onplaying=null;audio.pause();media=null;URL.revokeObjectURL(url);throw e;}
       }catch(e){if(!deviceTried&&valid()&&!completed){fallback=false;device();}else error();}
     }
     function device(){
@@ -65,7 +69,7 @@
     }
     next();
     }
-    if(ios)wav();else device();
+    if(ios&&cachedText!==text)wav();else if(ios&&cachedBytes)wav();else device();
   }
   document.addEventListener('pointerdown',prime,{capture:true,passive:true});
   document.addEventListener('touchend',prime,{capture:true,passive:true});
