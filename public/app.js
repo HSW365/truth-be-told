@@ -104,14 +104,14 @@ $('#chatForm').onsubmit = e => { e.preventDefault(); const q = qBox.value; qBox.
 let chatRecording=null;
 $('#micBtn').onclick=async()=>{
   window.TBTVoice?.prime();window.TBTVoice?.stop();
-  if(!await ensureSession(()=>$('#micBtn').click()))return;
+  if(!session){await ensureSession(()=>{$('#voiceStatus').textContent='Signed in. Tap the mic to start speaking.';});return;}
   const btn=$('#micBtn'),status=$('#voiceStatus');
   if(chatRecording){chatRecording.stop();return;}
   if(window.TBTRecorder?.supported()){
     btn.classList.add('on');status.textContent='Allow microphone access…';
     const clear=()=>{chatRecording=null;btn.classList.remove('on');};
-    chatRecording=window.TBTRecorder.record({
-      onReady:()=>status.textContent='Listening… tap mic again to send',
+    chatRecording=window.TBTRecorder.record({automatic:true,
+      onReady:()=>status.textContent='Listening… speak now, or tap again to send',
       onProcessing:()=>status.textContent='Transcribing…',
       onText:q=>{clear();status.textContent='';qBox.value=q;$('#chatForm').requestSubmit();},
       onEmpty:()=>{clear();status.textContent='No speech heard. Try again.';},
@@ -123,8 +123,8 @@ $('#micBtn').onclick=async()=>{
   const rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;
   btn.classList.add('on');status.textContent='Listening…';chatRecording=rec;
   rec.onresult=e=>{qBox.value=Array.from(e.results).map(r=>r[0].transcript).join(' ');};
-  rec.onerror=()=>{status.textContent='Microphone unavailable.';};
-  rec.onend=()=>{chatRecording=null;btn.classList.remove('on');if(qBox.value.trim())$('#chatForm').requestSubmit();};
+  rec.onerror=()=>{chatRecording=null;btn.classList.remove('on');window.TBTRecorder?.reset();status.textContent='Device dictation unavailable. Tap mic again to retry recording.';};
+  rec.onend=()=>{if(chatRecording!==rec)return;chatRecording=null;btn.classList.remove('on');if(qBox.value.trim())$('#chatForm').requestSubmit();};
   try{rec.start();}catch{chatRecording=null;btn.classList.remove('on');status.textContent='Microphone unavailable.';}
 };
 let lastSpokenAnswer='';
