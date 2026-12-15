@@ -4,7 +4,7 @@
   const overlay = $('#callOverlay'), statusEl = $('#callStatus'), capEl = $('#callCaption'), talkBtn = $('#talkBtn'), timerEl = $('#callTimer');
   const feed = $('#liveFeed'), input = $('#liveInput'), vIdle = $('#vIdle'), vTalk = $('#vTalk');
   let state = 'idle', history = [], rec = null, heard = '', player = null, t0 = 0, timer = null, revealT = null, busy = false;
-  const liveFace = window.IRUNLiveTalkingFace?.create($('#callPoster'), $('#liveFaceCanvas'));
+  const liveFace = null; const hero=$('#heroVideo'); if(hero){const show=()=>hero.classList.add('on');hero.addEventListener('playing',show);if(!hero.paused)show();}
   let generation = 0, speechTimeout = null, greetingTimeout = null, speechURL = null;
   const handsButton = $('#handsFreeBtn');
   let handsFree = false, autoMicTimer = null, autoRecognition = false, emptyTurns = 0;
@@ -36,12 +36,13 @@
   const me = () => { const e = window.TBT?.session?.email || ''; return window.TBT?.session?.owner ? 'owner' : (e.split('@')[0] || 'you').slice(0, 18); };
 
   function face(s) {
-    const talk = s === 'speaking' && ok(vTalk);
-    if (ok(vIdle)) vIdle.classList.toggle('show', !talk);
-    if (vTalk) { vTalk.classList.toggle('show', talk); if (talk) vTalk.play().catch(() => {}); }
+    const open=overlay.classList.contains('on');
+    const talk=s==='speaking'&&ok(vTalk);
+    const target=talk?vTalk:vIdle;
+    for(const v of [vIdle,vTalk]){if(!v)continue;v.muted=true;v.playsInline=true;v.classList.toggle('show',v===target&&ok(v));if(open&&v===target){v.play().catch(()=>{});}else if(v!==target||!open){v.pause();}}
   }
   function setState(s, text) { state = s; overlay.dataset.state = s; statusEl.textContent = text; face(s); }
-  [vIdle, vTalk].forEach(v => v && v.addEventListener('loadeddata', () => face(state)));
+  [vIdle,vTalk].forEach(v=>{if(v){v.addEventListener('loadeddata',()=>face(state));v.addEventListener('canplay',()=>face(state));}});
 
   function comment(who, text, cls) {
     const el = document.createElement('div'); el.className = 'cmt ' + (cls || '');
@@ -87,7 +88,7 @@
       const answer = await window.TBT.askHost(q, history, 'call');
       if(!overlay.classList.contains('on')){busy=false;return;}
       history.push({role: 'user', content: q}, {role: 'assistant', content: answer}); history = history.slice(-16);
-      comment('truthbetold', answer.length > 140 ? answer.slice(0, 137) + '…' : answer, 'host');
+      
       speak(answer);
     } catch (e) { setHandsFree(false);setState('idle', 'Unable to answer · try again'); capEl.textContent = e.message; }
     busy = false;
@@ -147,6 +148,7 @@
 
   async function openCall() {
     window.TBTVoice?.prime();
+    for(const v of [vIdle,vTalk]){if(v){v.muted=true;v.play().catch(()=>{});}}
     if (!(await window.TBT.ensureSession(openCall))) return;
     if(overlay.classList.contains('on'))return;
     setHandsFree(false);
@@ -156,7 +158,7 @@
     timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); timerEl.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
     comment('', 'You joined Jesus’s live', 'sys');
     setState('thinking', 'Going live…');
-    greetingTimeout=setTimeout(() => { if(!overlay.classList.contains('on'))return; const hi = 'Peace be with you, ' + (me() === 'owner' ? 'my friend' : me()) + '. I’m glad you’re here. Ask me anything, type it or hold the mic.'; comment('truthbetold', hi, 'host'); speak(hi); }, 700);
+    greetingTimeout=setTimeout(() => { if(!overlay.classList.contains('on'))return; const hi = 'Peace be with you, ' + (me() === 'owner' ? 'my friend' : me()) + '. I’m glad you’re here. Ask me anything, type it or hold the mic.'; speak(hi); }, 700);
   }
   function endCall() { setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
 
