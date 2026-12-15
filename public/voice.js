@@ -2,7 +2,7 @@
 (function(){
   let ctx=null, source=null, media=null, utterance=null, controller=null, generation=0, timer=null, raf=0;
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  let unlocked=false, sharedAudio=null, objectURL=null, cachedText='', cachedBytes=null, cachedType='audio/wav';
+  let unlocked=false, sharedAudio=null, objectURL=null, cachedText='', cachedBytes=null, cachedType='audio/wav', lastText='';
   function audioElement(){if(!sharedAudio){sharedAudio=new Audio();sharedAudio.playsInline=true;sharedAudio.setAttribute('playsinline','');sharedAudio.preload='auto';}return sharedAudio;}
   function silentWav(){const a=new Uint8Array(204), d=new DataView(a.buffer);for(const [offset,str] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<str.length;i++)a[offset+i]=str.charCodeAt(i);d.setUint32(4,196,true);d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);d.setUint32(40,160,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...a));}
   function prime(){
@@ -16,9 +16,10 @@
     if(source){try{source.stop();}catch{}source=null;}
     if(media){media.onended=media.onerror=media.onplaying=null;media.pause();media=null;}
     if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null;}
-    if(utterance){try{window.speechSynthesis.cancel();}catch{}utterance=null;}
+    if(utterance){utterance.onend=utterance.onerror=utterance.onstart=utterance.onboundary=null;try{window.speechSynthesis.cancel();}catch{}utterance=null;}
   }
   function play(text,cb={}){
+    const directReplay=ios&&text===lastText&&navigator.userActivation?.isActive===true;lastText=text;
     stop();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}prime();const id=generation,valid=()=>id===generation;
     let started=false,completed=false,fallback=false,deviceTried=false;
     const begin=(duration,mode)=>{if(!valid()||completed)return;started=true;cb.start?.(duration,mode);};
@@ -45,14 +46,14 @@
           }catch(e){if(!valid())return;source=null;}
         }
         const url=URL.createObjectURL(new Blob([bytes],{type:cachedType}));objectURL=url;const audio=audioElement();audio.pause();audio.src=url;audio.muted=false;audio.volume=1;media=audio;
-        audio.onended=()=>{URL.revokeObjectURL(url);done();};audio.onerror=()=>{URL.revokeObjectURL(url);error();};
+        audio.onended=()=>{URL.revokeObjectURL(url);done();};audio.onerror=()=>{URL.revokeObjectURL(url);if(!deviceTried){fallback=false;device();}else error();};
         audio.onplaying=()=>{if(!valid())return;clearTimeout(timer);let prev=audio.currentTime;let lastProgress=performance.now();const check=()=>{if(!valid()||completed)return;if(audio.currentTime>prev+.015){lastProgress=performance.now();prev=audio.currentTime;if(!started)begin(Number.isFinite(audio.duration)?audio.duration*1000:undefined,'device');}else if(performance.now()-lastProgress>5000&&!audio.ended){audio.pause();if(!deviceTried){fallback=false;device();}else error();return;}raf=requestAnimationFrame(check);};raf=requestAnimationFrame(check);};
         try{await Promise.race([audio.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Playback timeout')),5000);})]);clearTimeout(timer);}catch(e){audio.onended=audio.onerror=audio.onplaying=null;audio.pause();media=null;URL.revokeObjectURL(url);throw e;}
       }catch(e){if(!deviceTried&&valid()&&!completed){fallback=false;device();}else error();}
     }
     function device(){
     deviceTried=true;
-    const next=()=>{if(fallback||completed||!valid())return;if(ios){error();}else wav();};
+    const next=()=>{if(fallback||completed||!valid())return;if(ios&&!directReplay){error();}else wav();};
     if('speechSynthesis' in window&&'SpeechSynthesisUtterance' in window){
       try{
         const u=new SpeechSynthesisUtterance(text);utterance=u;
@@ -69,7 +70,7 @@
     }
     next();
     }
-    if(ios)wav();else device();
+    if(ios&&!directReplay)wav();else device();
   }
   document.addEventListener('pointerdown',prime,{capture:true,passive:true});
   document.addEventListener('touchend',prime,{capture:true,passive:true});
