@@ -33,20 +33,20 @@ $('#signinForm').onsubmit = async e => {
   } catch (err) { $('#signinMessage').textContent = err.message; }
 };
 
-/* Owner login: email + PIN, checked on the server */
+/* Owner login: PIN only, checked on the server */
 $('#ownerBtn').onclick = () => {
   if (session?.owner) { if (confirm('Sign out of owner mode?')) { api('/api/session', null, 'DELETE').finally(() => { try { localStorage.removeItem('hsw_owner'); } catch (e) {} location.reload(); }); } return; }
-  try { const em = localStorage.getItem('tbt_owner_email'); if (em) $('#ownerEmail').value = em; } catch (e) {}
+  $('#ownerEmail')?.remove();
   $('#ownerMsg').textContent = ''; $('#ownerPin').value = '';
-  ownerDlg.showModal(); setTimeout(() => ($('#ownerEmail').value ? $('#ownerPin') : $('#ownerEmail')).focus(), 50);
+  ownerDlg.showModal(); setTimeout(() => $('#ownerPin').focus(), 50);
 };
 $('#ownerClose').onclick = () => ownerDlg.close();
 $('#ownerPin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
 $('#ownerForm').onsubmit = async e => {
   e.preventDefault(); const go = $('#ownerGo'); go.disabled = true; $('#ownerMsg').textContent = '';
   try {
-    const d = await api('/api/owner/login', {email: $('#ownerEmail').value, pin: $('#ownerPin').value});
-    try { localStorage.setItem('tbt_owner_email', d.email); if (d.token) localStorage.setItem('hsw_owner', d.token); } catch (e) {}
+    const d = await api('/api/owner/login', {pin: $('#ownerPin').value});
+    try { localStorage.removeItem('tbt_owner_email'); if (d.token) localStorage.setItem('hsw_owner', d.token); } catch (e) {}
     setSession(d); ownerDlg.close();
   } catch (err) { $('#ownerMsg').textContent = err.message; $('#ownerPin').value = ''; }
   go.disabled = false;
