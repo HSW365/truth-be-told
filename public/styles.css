@@ -191,3 +191,20 @@ dialog form{position:relative}
 .live .live-feed{max-height:20vh;pointer-events:none}
 .live .call-caption{font-size:clamp(14px,3.6vw,18px);line-height:1.4;max-height:16vh;background:rgba(0,0,0,.46);border-radius:12px;padding:8px 12px;bottom:145px}
 .live .call-caption:empty{display:none}
+/* FaceTime layer (facetime.js): he breathes, leans in while you talk, nods at your pauses, tilts while he thinks */
+.cam-btn{top:calc(max(14px,env(safe-area-inset-top)) + 84px)}
+@media(min-width:761px){.cam-btn{left:max(14px,calc(50% - 28.125vh + 14px))}}
+.live #callPoster,.live .stage video,.live #liveFaceCanvas{transform-origin:50% 40%;animation:ft-breathe 5.5s ease-in-out infinite;transition:scale .9s ease,rotate .9s ease,opacity .35s}
+.live[data-state=listening] #callPoster,.live[data-state=listening] .stage video,.live[data-state=listening] #liveFaceCanvas{scale:1.035}
+.live[data-state=thinking] #callPoster,.live[data-state=thinking] .stage video,.live[data-state=thinking] #liveFaceCanvas{rotate:-1.1deg;scale:1.02}
+.live.ft-nod #callPoster,.live.ft-nod .stage video,.live.ft-nod #liveFaceCanvas{animation:ft-nod .85s ease-in-out}
+@keyframes ft-breathe{0%,100%{translate:0 0}50%{translate:0 -3px}}
+@keyframes ft-nod{0%,100%{translate:0 0}30%{translate:0 9px}60%{translate:0 -2px}}
+.self-pip{position:absolute;right:14px;top:calc(max(14px,env(safe-area-inset-top)) + 56px);z-index:6;width:96px;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:#000;border:2px solid #ffffffb0;box-shadow:0 6px 24px #0008;display:none;transition:border-color .2s,box-shadow .2s}
+.self-pip video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.self-pip small{position:absolute;left:0;right:0;bottom:3px;text-align:center;font:600 8.5px Inter,sans-serif;color:#fffd;text-shadow:0 1px 3px #000}
+.live.ft-video .self-pip{display:block}
+.live.ft-you .self-pip{border-color:#4ade80;box-shadow:0 0 0 3px #4ade8055,0 6px 24px #0008}
+.live.ft-video #liveReplay{top:calc(max(14px,env(safe-area-inset-top)) + 196px)}
+@media(min-width:761px){.self-pip{right:max(14px,calc(50% - 28.125vh + 14px))}}
+@media(prefers-reduced-motion:reduce){.live #callPoster,.live .stage video,.live #liveFaceCanvas{animation:none!important}}

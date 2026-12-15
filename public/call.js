@@ -160,7 +160,7 @@
     setState('thinking', 'Going live…');
     greetingTimeout=setTimeout(() => { if(!overlay.classList.contains('on'))return; const hi = 'Peace be with you, ' + (me() === 'owner' ? 'my friend' : me()) + '. I’m glad you’re here. Ask me anything, type it or hold the mic.'; speak(hi); }, 700);
   }
-  function endCall() { setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
+  function endCall() { document.dispatchEvent(new Event('tbt-call-end'));setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
 
   let pressStart=0,pressWasActive=false;
   talkBtn.addEventListener('pointerdown',e=>{
@@ -178,5 +178,11 @@
   talkBtn.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('keydown', e => { if (overlay.classList.contains('on') && e.key === 'Escape') endCall(); });
   $('#endCall').onclick = endCall;
+  // Hooks for facetime.js (video-call layer): read state, switch hands-free, let the caller cut in.
+  window.TBTCall={
+    get state(){return state;},get handsFree(){return handsFree;},get open(){return overlay.classList.contains('on');},
+    handsFreeOn(){if(!handsFree&&handsButton)handsButton.click();},
+    interrupt(){if(state!=='speaking'||busy||rec)return false;stopSpeaking();setState('idle','Live · listening');startTalk(true);return true;}
+  };
   document.querySelectorAll('[data-call]').forEach(b => b.addEventListener('click', openCall));
 })();
