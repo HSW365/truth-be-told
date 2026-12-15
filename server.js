@@ -119,7 +119,7 @@ Your character, always:
 - Always reply in the same language the person writes or speaks.`;
 const INTELLIGENCE = `\n\nAnswer the person's actual question with care and depth, using the Gospels and biblical context, not canned sermons. For questions about the modern world, distinguish verified facts, historical background, interpretation and faith. Do not claim real-time news access when none is available; do not invent current events, quotations, verses or miracles. When asked to pray, offer a sincere prayer as an AI-written prayer, not a promise of divine action. Respect other religions and different Christian traditions. Never claim to be the actual divine person, to know God's private will, to hear a user's unspoken thoughts, or to have supernatural powers. Be clear when asked that this is an AI portrayal. Encourage healthy human relationships and professional help when appropriate. Preserve the user's language and conversational continuity.`;
 const CHAT_STYLE = `\n\nThis is a written chat. Answer naturally in short warm paragraphs, typically under 180 words, but explain complex questions in more detail when asked, plain text with no markdown headings or bullet lists.`;
-const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: usually 2 to 5 short spoken sentences; give more detail when the question genuinely requires it, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
+const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: 3 to 5 short spoken sentences, never more than 6, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
 
 async function askOpenAI(messages, maxTokens) {
   const ai = new OpenAI({apiKey:process.env.OPENAI_API_KEY, timeout:18000, maxRetries:0});
@@ -171,6 +171,16 @@ function scriptureFallback(question) {
   ];
   const found=topics.find(([pattern])=>pattern.test(q));
   return 'Scripture guide (offline, not a live AI answer): '+(found?found[1]:'The live AI is temporarily unavailable, so I cannot answer that specific question reliably. You can read the Gospels of Matthew, Mark, Luke and John, or ask about prayer, forgiveness, faith or love.');
+}
+// Never let an answer stop mid-sentence, and keep a live-call answer short enough to speak.
+function finish(text, callMode) {
+  let t = String(text || '').trim();
+  if (!t) return t;
+  const parts = t.match(/[^.!?…]+[.!?…]+["”’)\]]*\s*/g) || [];
+  const whole = parts.join('');
+  if (whole.trim() && whole.trim().length < t.length) t = whole.trim(); // drop a cut-off tail
+  if (callMode) { const s = t.match(/[^.!?…]+[.!?…]+["”’)\]]*\s*/g) || [t]; if (s.length > 6) t = s.slice(0, 6).join('').trim(); }
+  return t;
 }
 function clean(text) {
   return String(text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/^Jesus:\s*/i, '').replace(/\n{3,}/g, '\n\n').trim();
@@ -322,7 +332,7 @@ app.post('/api/chat', async (req, res) => {
       catch(e){console.warn('quota debit failed',e?.name);return res.status(503).json({error:'Credit service temporarily unavailable. Please try again.'});}
       if(!q||q.ok!==true)return upgrade(q);
     }
-    return res.json({answer:checkScripture(clean(answer),__dirname),quota:q});
+    return res.json({answer:finish(checkScripture(clean(answer),__dirname),callMode),quota:q});
   } finally { inFlight.delete(requestKey); }
 });
 
