@@ -178,7 +178,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'voice-conversation-v4',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
+app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'voice-conversation-v5',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -363,8 +363,10 @@ app.post('/api/speak',async(req,res)=>{
   const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
   try{
     const task=localVoiceQueue.then(async()=>{
-      const {default:synthesize}=await import('text2wav');
-      return Buffer.from(await synthesize(text,{voice:voice+'+m3',speed:155,pitch:43,amplitude:115}));
+      const mod=await import('text2wav');
+      const synthesize=typeof mod.default==='function'?mod.default:mod.default?.default||mod.text2wav;
+      if(typeof synthesize!=='function')throw Error('Speech engine unavailable');
+      try{return Buffer.from(await synthesize(text,{voice:voice+'+m3',speed:155,pitch:43,amplitude:115}));}catch{return Buffer.from(await synthesize(text,{voice,speed:155,pitch:43,amplitude:115}));}
     });
     localVoiceQueue=task.catch(()=>{});
     const audio=await task;
