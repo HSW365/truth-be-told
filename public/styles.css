@@ -217,3 +217,14 @@ dialog form{position:relative}
 @media(min-width:761px){.cam-btn{left:calc(max(14px,calc(50% - 28.125vh + 14px)) + 106px)}}
 .live-who img,img.mini,img.dlg-face{object-position:center 33%}
 @media(min-width:761px){#liveReplay{right:max(14px,calc(50% - 28.125vh + 14px))!important}}
+/* Face-to-face split screen (facetime.js): Jesus fills the top half, the visitor's own camera the bottom half */
+.live.ft-split .stage{bottom:50%}
+.live.ft-split .stage-shade{background:linear-gradient(#000a 0%,#0000 30%,#0000 80%,#0006 100%)}
+.live.ft-split .self-pip{display:block;left:0;right:0;top:50%;bottom:0;width:auto;aspect-ratio:auto;border-radius:0;border:0;border-top:2px solid #ffffff33;box-shadow:none;z-index:1}
+.live.ft-split.ft-you .self-pip{border-color:#4ade80;box-shadow:inset 0 3px 0 #4ade80}
+.live.ft-split .self-pip small{top:10px;bottom:auto;left:12px;right:auto;font-size:11px;background:#0007;padding:3px 8px;border-radius:999px}
+.live.ft-split #callCaption{top:auto;bottom:calc(50% + 10px);max-height:24vh;overflow:hidden}
+.live.ft-split #liveReplay{top:calc(max(14px,env(safe-area-inset-top)) + 48px)}
+@media(min-width:761px){.live.ft-split .self-pip{left:50%;right:auto;width:min(100vw,56.25vh);transform:translateX(-50%)}}
+/* his mouth moves only while words are being spoken */
+.live.mouth-quiet[data-state=speaking] #vTalk{opacity:0!important}

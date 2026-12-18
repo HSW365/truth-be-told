@@ -4,7 +4,12 @@
   const overlay = $('#callOverlay'), statusEl = $('#callStatus'), capEl = $('#callCaption'), talkBtn = $('#talkBtn'), timerEl = $('#callTimer');
   const feed = $('#liveFeed'), input = $('#liveInput'), vIdle = $('#vIdle'), vTalk = $('#vTalk');
   let state = 'idle', history = [], rec = null, heard = '', player = null, t0 = 0, timer = null, revealT = null, busy = false;
-  const liveFace = null; const hero=$('#heroVideo'); if(hero){const show=()=>hero.classList.add('on');hero.addEventListener('playing',show);if(!hero.paused)show();}
+  // Mouth driver: the talking video shows only while words are actually being spoken (word cues from the
+  // phone's voice, or loudness from the audio), so his mouth moves with his words and rests between phrases.
+  const liveFace=(()=>{let t=0;const talk=on=>overlay.classList.toggle('mouth-quiet',!on);
+    const pulse=ms=>{talk(true);clearTimeout(t);t=setTimeout(()=>talk(false),ms);};
+    return{idle(){clearTimeout(t);talk(true);},stop(){this.idle();},close(){this.idle();},speech(){clearTimeout(t);talk(true);},
+      level(x){if(x>.05)pulse(260);},boundary(){pulse(520);}};})(); const hero=$('#heroVideo'); if(hero){const show=()=>hero.classList.add('on');hero.addEventListener('playing',show);if(!hero.paused)show();}
   let generation = 0, speechTimeout = null, greetingTimeout = null, speechURL = null;
   const handsButton = $('#handsFreeBtn');
   let handsFree = false, autoMicTimer = null, autoRecognition = false, emptyTurns = 0;

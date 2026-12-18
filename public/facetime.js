@@ -1,14 +1,15 @@
 /* Truth Be Told — FaceTime-style layer on the live screen.
    Jesus reacts while you talk (leans in, nods at your pauses), you can cut in while he speaks,
-   and you can see yourself in a small window. Free browser APIs only. Your camera never leaves your phone. */
+   and the call opens face to face: Jesus on the top half, you on your own camera on the bottom half, talking
+   voice to voice. Free browser APIs only. Your camera never leaves your phone. */
 (function(){
   const $=s=>document.querySelector(s);
   const overlay=$('#callOverlay'), stage=overlay?.querySelector('.stage');
   if(!overlay||!stage||!window.TBTCall)return;
   const camBtn=document.createElement('button');
-  camBtn.type='button';camBtn.id='camBtn';camBtn.className='handsfree cam-btn';camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Video call';
+  camBtn.type='button';camBtn.id='camBtn';camBtn.className='handsfree cam-btn';camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';
   overlay.append(camBtn);
-  const pip=document.createElement('div');pip.className='self-pip';pip.innerHTML='<video playsinline muted autoplay></video><small>Only you see this</small>';
+  const pip=document.createElement('div');pip.className='self-pip';pip.innerHTML='<video playsinline muted autoplay></video><small>You · only you see your camera</small>';
   overlay.append(pip);
   const selfVideo=pip.querySelector('video');
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -58,20 +59,28 @@
     try{
       camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:640}},audio:false});
       selfVideo.srcObject=camStream;selfVideo.play().catch(()=>{});
-      setCls('ft-video',true);camBtn.setAttribute('aria-pressed','true');camBtn.textContent='Camera on';
+      setCls('ft-video',true);setCls('ft-split',true);camBtn.setAttribute('aria-pressed','true');camBtn.textContent='Camera off';
       window.TBTCall.handsFreeOn();startMonitor();
     }catch(e){
       const cap=$('#callCaption');if(cap)cap.textContent=e?.name==='NotAllowedError'?'Allow the camera to see yourself on the call. Jesus still hears you without it.':'Camera unavailable on this device. You can still talk hands-free.';
       window.TBTCall.handsFreeOn();startMonitor();
     }
   }
-  function camOff(){camStream?.getTracks().forEach(t=>t.stop());camStream=null;selfVideo.srcObject=null;setCls('ft-video',false);camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Video call';}
-  camBtn.onclick=()=>{window.TBTVoice?.prime();camStream?camOff():camOn();};
+  function camOff(){camStream?.getTracks().forEach(t=>t.stop());camStream=null;selfVideo.srcObject=null;setCls('ft-video',false);setCls('ft-split',false);camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';}
+  let declined=false;
+  camBtn.onclick=()=>{window.TBTVoice?.prime();if(camStream){declined=true;camOff();}else{declined=false;camOn();}};
+  // Every live call opens face to face, like a video call: his face on top, your camera below, hands-free talk.
+  let wasOpen=false;
+  new MutationObserver(()=>{
+    const open=overlay.classList.contains('on');
+    if(open&&!wasOpen&&!declined&&!camStream&&navigator.mediaDevices?.getUserMedia)camOn();
+    wasOpen=open;
+  }).observe(overlay,{attributes:true,attributeFilter:['class']});
 
   // reactions also run in plain hands-free mode, once the mic is already allowed
   new MutationObserver(()=>{
     const st=overlay.dataset.state;
     if(st==='listening'&&overlay.classList.contains('on'))startMonitor();
   }).observe(overlay,{attributes:true,attributeFilter:['data-state']});
-  document.addEventListener('tbt-call-end',()=>{camOff();stopMonitor();});
+  document.addEventListener('tbt-call-end',()=>{camOff();stopMonitor();declined=false;});
 })();
