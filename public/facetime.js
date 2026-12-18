@@ -73,7 +73,8 @@
   let wasOpen=false;
   new MutationObserver(()=>{
     const open=overlay.classList.contains('on');
-    if(open&&!wasOpen&&!declined&&!camStream&&navigator.mediaDevices?.getUserMedia)camOn();
+    if(open&&!wasOpen&&!declined&&!camStream&&navigator.mediaDevices?.getUserMedia)window.TBTCamReady=camOn();
+    if(!open)window.TBTCamReady=null;
     wasOpen=open;
   }).observe(overlay,{attributes:true,attributeFilter:['class']});
 

@@ -163,9 +163,12 @@
     timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); timerEl.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
     comment('', 'You joined Jesus’s live', 'sys');
     setState('thinking', 'Going live…');
-    greetingTimeout=setTimeout(() => { if(!overlay.classList.contains('on'))return; const hi = 'Peace be with you, ' + (me() === 'owner' ? 'my friend' : me()) + '. I’m glad you’re here. Ask me anything, type it or hold the mic.'; speak(hi); }, 700);
+    greetingTimeout=setTimeout(async () => { if(!overlay.classList.contains('on'))return;
+      // Let the camera prompt finish first: on iPhone a system prompt cuts off speech that has already started.
+      try{if(window.TBTCamReady)await Promise.race([window.TBTCamReady,new Promise(r=>setTimeout(r,9000))]);}catch{}
+      if(!overlay.classList.contains('on'))return; const hi = 'Peace be with you, ' + (me() === 'owner' ? 'my friend' : me()) + '. I’m glad you’re here. Ask me anything, type it or hold the mic.'; speak(hi); }, 700);
   }
-  function endCall() { document.dispatchEvent(new Event('tbt-call-end'));setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
+  function endCall() { document.dispatchEvent(new Event('tbt-call-end'));window.TBTVoice?.release?.();setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
 
   let pressStart=0,pressWasActive=false;
   talkBtn.addEventListener('pointerdown',e=>{

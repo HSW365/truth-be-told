@@ -228,3 +228,6 @@ dialog form{position:relative}
 @media(min-width:761px){.live.ft-split .self-pip{left:50%;right:auto;width:min(100vw,56.25vh);transform:translateX(-50%)}}
 /* his mouth moves only while words are being spoken */
 .live.mouth-quiet[data-state=speaking] #vTalk{opacity:0!important}
+
+/* No captions on the live screen: he talks, you listen. */
+#callOverlay #callCaption{display:none!important}

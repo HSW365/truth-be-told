@@ -2,10 +2,15 @@
 (function(){
   let ctx=null, source=null, media=null, utterance=null, controller=null, generation=0, timer=null, raf=0;
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  let unlocked=false, speechUnlocked=false, sharedAudio=null, objectURL=null, cachedText='', cachedBytes=null, cachedType='audio/wav', lastText='';
+  let unlocked=false, speechUnlocked=false, keepEl=null, sharedAudio=null, objectURL=null, cachedText='', cachedBytes=null, cachedType='audio/wav', lastText='';
   function audioElement(){if(!sharedAudio){sharedAudio=new Audio();sharedAudio.playsInline=true;sharedAudio.setAttribute('playsinline','');sharedAudio.preload='auto';}return sharedAudio;}
   function silentWav(){const a=new Uint8Array(204), d=new DataView(a.buffer);for(const [offset,str] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<str.length;i++)a[offset+i]=str.charCodeAt(i);d.setUint32(4,196,true);d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);d.setUint32(40,160,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...a));}
+  // iPhone: a silent sound kept playing through the call holds the page in "playback" mode, so his voice
+  // comes out of the loudspeaker even with the ringer switch on silent or the camera running.
+  function keepAlive(){if(!ios||(media&&!media.paused))return;try{if(navigator.audioSession)navigator.audioSession.type='playback';if(!keepEl){keepEl=new Audio(silentWav());keepEl.loop=true;keepEl.playsInline=true;keepEl.setAttribute('playsinline','');}if(keepEl.paused)keepEl.play().catch(()=>{});}catch{}}
+  function release(){try{keepEl?.pause();}catch{}}
   function prime(){
+    if(navigator.userActivation?.isActive!==false)keepAlive();
     if(!media && !source && (!navigator.userActivation || navigator.userActivation.isActive)){try{if(navigator.audioSession)navigator.audioSession.type='playback';const a=audioElement();if(!a.src){a.src=silentWav();a.load();a.play().catch(()=>{});}}catch{}}
     try{const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!ios){ctx ||= new AC();ctx.resume().catch(()=>{});if(!unlocked&&navigator.userActivation?.isActive!==false){const b=ctx.createBufferSource();b.buffer=ctx.createBuffer(1,1,22050);b.connect(ctx.destination);b.start(0);unlocked=true;}}}catch{}
     try{window.speechSynthesis?.getVoices();}catch{}
@@ -75,6 +80,7 @@
         speechSynthesis.speak(u);
       };
       timer=setTimeout(()=>{if(!started)next();},2500);
+      keepAlive();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
       speechSynthesis.cancel();speechSynthesis.resume();say();return;
     }catch{}
     next();
@@ -85,5 +91,5 @@
   document.addEventListener('pointerdown',prime,{capture:true,passive:true});
   document.addEventListener('touchend',prime,{capture:true,passive:true});
   document.addEventListener('click',prime,{capture:true,passive:true});
-  window.TBTVoice={prime,play,stop};
+  window.TBTVoice={prime,play,stop,release};
 })();
