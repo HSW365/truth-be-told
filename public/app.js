@@ -18,18 +18,27 @@ function setSession(d) {
   loadPlans();
 }
 async function ensureSession(next) {
+  if (!session) await restore;
   if (session) return true;
   pendingAfterSignin = next || null;
+  if(new URLSearchParams(location.search).has('owner')){$('#ownerBtn').click();return false;}
   signin.showModal(); setTimeout(() => $('#email').focus(), 50);
   return false;
 }
 $('#accountBtn').onclick = () => { if (session) { if (confirm('Sign out?')) { api('/api/session', null, 'DELETE').finally(() => { try { localStorage.removeItem('hsw_owner'); } catch (e) {} location.reload(); }); } } else signin.showModal(); };
+function resumeAction(){
+  const next=pendingAfterSignin; pendingAfterSignin=null;
+  if(next)next();
+}
+$('#usePin').onclick=()=>{signin.close();$('#ownerBtn').click();};
+$('#signinClose').onclick=()=>{pendingAfterSignin=null;signin.close();};
+for(const dialog of [signin,ownerDlg]) dialog.addEventListener('cancel',()=>{pendingAfterSignin=null;});
 $('#signinForm').onsubmit = async e => {
   e.preventDefault(); $('#signinMessage').textContent = '';
   try {
     const d = await api('/api/session', {email: $('#email').value, preview: previewMode});
     setSession(d); signin.close();
-    const n = pendingAfterSignin; pendingAfterSignin = null; if (n) n();
+    resumeAction();
   } catch (err) { $('#signinMessage').textContent = err.message; }
 };
 
@@ -40,14 +49,14 @@ $('#ownerBtn').onclick = () => {
   $('#ownerMsg').textContent = ''; $('#ownerPin').value = '';
   ownerDlg.showModal(); setTimeout(() => $('#ownerPin').focus(), 50);
 };
-$('#ownerClose').onclick = () => ownerDlg.close();
+$('#ownerClose').onclick = () => {pendingAfterSignin=null;ownerDlg.close();};
 $('#ownerPin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
 $('#ownerForm').onsubmit = async e => {
   e.preventDefault(); const go = $('#ownerGo'); go.disabled = true; $('#ownerMsg').textContent = '';
   try {
     const d = await api('/api/owner/login', {pin: $('#ownerPin').value});
     try { localStorage.removeItem('tbt_owner_email'); if (d.token) localStorage.setItem('hsw_owner', d.token); } catch (e) {}
-    setSession(d); ownerDlg.close();
+    $('#ownerPin').value=''; setSession(d); ownerDlg.close(); resumeAction();
   } catch (err) { $('#ownerMsg').textContent = err.message; $('#ownerPin').value = ''; }
   go.disabled = false;
 };
@@ -91,7 +100,7 @@ async function ask(q) {
     const answer = await askHost(q, chatHistory);
     pending.className = 'bubble host'; pending.textContent = answer;
     chatHistory.push({role: 'user', content: q}, {role: 'assistant', content: answer}); chatHistory = chatHistory.slice(-16);
-    lastSpokenAnswer=answer; if (voiceReplies) speakOut(answer);
+    lastSpokenAnswer=answer; if (voiceReplies&&!window.TBTCall?.open) speakOut(answer);
   } catch (err) { pending.className = 'bubble host'; pending.textContent = err.message; }
   $('#presence').lastChild.textContent = ' Here with you';
   $('#messages').scrollTop = $('#messages').scrollHeight;
@@ -104,7 +113,7 @@ $('#chatForm').onsubmit = e => { e.preventDefault(); const q = qBox.value; qBox.
 let chatRecording=null;
 $('#micBtn').onclick=async()=>{
   window.TBTVoice?.prime();window.TBTVoice?.stop();
-  if(!session){await ensureSession(()=>{$('#voiceStatus').textContent='Signed in. Tap the mic to start speaking.';});return;}
+  if(!await ensureSession(()=>{$('#voiceStatus').textContent='Signed in. Tap the mic to start speaking.';}))return;
   const btn=$('#micBtn'),status=$('#voiceStatus');
   if(chatRecording){chatRecording.stop();return;}
   if(window.TBTRecorder?.supported()){
@@ -127,10 +136,14 @@ $('#micBtn').onclick=async()=>{
   rec.onend=()=>{if(chatRecording!==rec)return;chatRecording=null;btn.classList.remove('on');if(qBox.value.trim())$('#chatForm').requestSubmit();};
   try{rec.start();}catch{chatRecording=null;btn.classList.remove('on');status.textContent='Microphone unavailable.';}
 };
+document.addEventListener('tbt-call-start',()=>{
+  const old=chatRecording;chatRecording=null;old?.abort?.();
+  $('#micBtn').classList.remove('on');$('#voiceStatus').textContent='';
+});
 let lastSpokenAnswer='';
 function speakOut(text){
   const status=$('#voiceStatus');
-  window.TBTVoice.play(text,{start:()=>status.textContent='Speaking…',end:()=>status.textContent='',error:()=>status.textContent='Tap Replay voice to hear the answer.'});
+  window.TBTVoice.play(text,{start:()=>status.textContent='Speaking…',end:()=>status.textContent='',error:()=>status.textContent='Voice unavailable. Check media volume or allow audio, then tap Replay voice.'});
 }
 $('#voiceReplyBtn').onclick=()=>{
   window.TBTVoice.prime();voiceReplies=!voiceReplies;
@@ -222,20 +235,25 @@ $('#grantForm').onsubmit = async e => {
 const hv = $('#heroVideo');
 if (hv) { const on = () => hv.classList.add('on'); hv.addEventListener('playing', on); hv.addEventListener('error', () => hv.remove(), true); }
 
-/* Restore session (or saved owner token) */
-(async () => {
+/* Restore session before opening any sign-in prompt. */
+const restore=(async () => {
   try { const d = await api('/api/session', null, 'GET'); setSession(d); }
   catch (e) {
     let t = null; try { t = localStorage.getItem('hsw_owner'); } catch (x) {}
     if (t) { try { setSession(await api('/api/session/owner', {token: t})); } catch (x) {} }
   }
-  await loadPlans();
+})();
+restore.then(async()=>{
+  if(!session)loadPlans();
   const p = new URLSearchParams(location.search);
   if (previewMode && session && !session.plansOn) { try { setSession(await api('/api/preview', {})); } catch (e) {} }
   if (p.get('payment') === 'received') alert('Checkout returned. Your membership activates after the owner verifies the payment.');
-  if (p.has('join') && !session) signin.showModal();
-  if (p.has('call')) document.querySelector('[data-call]')?.click();
-  if (p.has('owner') && !session?.owner) $('#ownerBtn').click();
-})();
+  if (p.has('join') && !session && !p.has('owner') && !p.has('call')) signin.showModal();
+  if (p.has('call')&&(!p.has('owner')||session?.owner)) document.querySelector('[data-call]')?.click();
+  if(p.has('owner')&&!session?.owner){
+    if(p.has('call'))pendingAfterSignin=()=>document.querySelector('[data-call]')?.click();
+    $('#ownerBtn').click();
+  }
+});
 
 window.TBT = {ensureSession, askHost, openPlans, get session() { return session; }};

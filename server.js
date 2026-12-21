@@ -189,7 +189,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'restored-video-neural-voice-v6',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
+app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'irun-owner-voice-v7',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -315,12 +315,9 @@ app.post('/api/chat', async (req, res) => {
     const messages = [{role:'system',content:CHARACTER+INTELLIGENCE+(callMode?CALL_STYLE:CHAT_STYLE)},...hist,{role:'user',content:question}];
     const maxTokens=callMode?450:1000;
     let answer='';
-    if (process.env.USE_PAID_AI==='1' && process.env.OPENAI_API_KEY) {
-      try { answer=await askOpenAI(messages,maxTokens); }
-      catch(e) { console.warn('OpenAI unavailable',e?.status||e?.name); }
-    }
+    // Prefer the existing iRUN gateway and keep the free backup.
+    answer=await askIRun(messages,maxTokens);
     if(!clean(answer)) answer=await askFree(messages,maxTokens);
-    if(!clean(answer)) answer=await askIRun(messages,maxTokens);
     if(!clean(answer)){
       lastAiFailure=new Date().toISOString();
       // The original question has not been deducted; offline help is never charged.
@@ -373,7 +370,7 @@ function voicePieces(text) {
     while (t.length > 190) { let cut = t.lastIndexOf(',', 190); if (cut < 60) cut = t.lastIndexOf(' ', 190); if (cut < 1) cut = 190; out.push(t.slice(0, cut + 1).trim()); t = t.slice(cut + 1).trim(); }
     if (t) out.push(t);
   }
-  return out.slice(0, 14);
+  return out;
 }
 function wavParts(buf) {
   if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF') return null;
@@ -387,7 +384,7 @@ function wavParts(buf) {
   return fmt && data ? {fmt, data} : null;
 }
 function joinWav(list) {
-  const parts = list.map(wavParts).filter(Boolean); if (!parts.length) return null;
+  const parts = list.map(wavParts).filter(Boolean); if (!parts.length || parts.length!==list.length || parts.some(p=>!p.fmt.equals(parts[0].fmt))) return null;
   const fmt = parts[0].fmt, data = Buffer.concat(parts.filter(p => p.fmt.equals(fmt)).map(p => p.data));
   const head = Buffer.alloc(12 + 8 + fmt.length + 8);
   head.write('RIFF', 0); head.writeUInt32LE(head.length - 8 + data.length, 4); head.write('WAVE', 8);
@@ -398,6 +395,7 @@ function joinWav(list) {
 async function gatewayVoice(text) {
   if (!QUOTA_SECRET) return null;
   const pieces = voicePieces(text);
+  if(pieces.length>14)return null;
   const one = async (t) => {
     const r = await fetch(IRUN_GATEWAY, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + QUOTA_SECRET}, body: JSON.stringify({action: 'speak', text: t}), signal: AbortSignal.timeout(9000)});
     if (!r.ok) throw Error('gateway voice ' + r.status);
@@ -406,17 +404,21 @@ async function gatewayVoice(text) {
   const audio = joinWav(await Promise.all(pieces.map(one)));
   return audio && audio.length > 1000 ? audio : null;
 }
+let greetingAudio=null,greetingType='';
 app.post('/api/speak',async(req,res)=>{
   const user=userFrom(req);
-  if(!user)return res.status(401).json({error:'Sign in to continue.'});
+  // A fixed, cached greeting is the only audio available before login.
+  if(!user && req.body?.text!=='Peace be with you.')return res.status(401).json({error:'Sign in to continue.'});
+  if(!user && limited('hello:'+req.ip,12))return res.sendStatus(429);
+  if(!user && greetingAudio)return res.type(greetingType).send(greetingAudio);
   const text=String(req.body?.text||'').replace(/\s+/g,' ').trim().slice(0,5000);
   if(!text)return res.status(400).json({error:'Nothing to say.'});
-  if(limited('s:'+user.email,30))return res.status(429).json({error:'Slow down a moment and try again.'});
-  const lang=String(req.body?.language||'en').split('-')[0].toLowerCase();
+  if(user&&limited('s:'+user.email,30))return res.status(429).json({error:'Slow down a moment and try again.'});
+  const lang=!user?'en':String(req.body?.language||'en').split('-')[0].toLowerCase();
   const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
   const t0=Date.now();
   // English: the free natural iRun voice first.
-  if(voice==='en'){
+  if(user&&voice==='en'){
     try{const audio=await gatewayVoice(text);if(audio){console.log('voice gateway',Date.now()-t0,'ms');return res.set({'Content-Type':'audio/wav','Cache-Control':'no-store','X-Voice-Engine':'gateway'}).send(audio);}}
     catch(e){console.warn('Gateway voice unavailable',e?.message||e?.name);}
   }
@@ -428,6 +430,7 @@ app.post('/api/speak',async(req,res)=>{
       const result=await Promise.race([tts.synthesize(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Neural voice timeout')),4000);})]);
       const audio=Buffer.from(await result.audio.arrayBuffer());
       if(audio.length<256)throw Error('Empty neural audio');
+      if(!user){greetingAudio=audio;greetingType='audio/mpeg';}
       return res.set({'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Voice-Engine':'neural'}).send(audio);
     }catch(e){console.warn('Neural voice unavailable; using local voice',e?.message||e?.name);}finally{clearTimeout(timer);}
   }
@@ -441,6 +444,7 @@ app.post('/api/speak',async(req,res)=>{
     localVoiceQueue=task.catch(()=>{});
     const audio=await task;
     if(audio.length<44||audio.toString('ascii',0,4)!=='RIFF')throw Error('Invalid WAV');
+    if(!user){greetingAudio=audio;greetingType='audio/wav';}
     res.set({'Content-Type':'audio/wav','Cache-Control':'no-store'}).send(audio);
   }catch(e){console.warn('Local speech generation failed',e?.name);res.status(502).json({error:'Voice unavailable. Use device speech.'});}
 });

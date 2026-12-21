@@ -1,11 +1,7 @@
-/* Truth Be Told — FaceTime-style layer on the live screen.
-   Jesus reacts while you talk (leans in, nods at your pauses), you can cut in while he speaks,
-   and the call opens face to face: Jesus on the top half, you on your own camera on the bottom half, talking
-   voice to voice. Free browser APIs only. Your camera never leaves your phone. */
+/* Truth Be Told — the camera preview stays on this device. */
 (function(){
-  const $=s=>document.querySelector(s);
-  const overlay=$('#callOverlay'), stage=overlay?.querySelector('.stage');
-  if(!overlay||!stage||!window.TBTCall)return;
+  const overlay=document.querySelector('#callOverlay'), call=window.TBTCall;
+  if(!overlay||!overlay.querySelector('.stage')||!call)return;
   const camBtn=document.createElement('button');
   camBtn.type='button';camBtn.id='camBtn';camBtn.className='handsfree cam-btn';camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';
   overlay.append(camBtn);
@@ -13,75 +9,106 @@
   overlay.append(pip);
   const selfVideo=pip.querySelector('video');
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  let camStream=null, micStream=null, ac=null, analyser=null, data=null, raf=0;
-  let talking=false, lastVoice=0, voiceStart=0, lastNod=0, echoFloor=0, speakSince=0, loudSince=0;
-
-  function setCls(name,on){overlay.classList.toggle(name,!!on);}
-  function nod(){const now=Date.now();if(now-lastNod<2200)return;lastNod=now;setCls('ft-nod',false);void overlay.offsetWidth;setCls('ft-nod',true);setTimeout(()=>setCls('ft-nod',false),900);}
-
-  async function startMonitor(){
-    // iOS cannot reliably maintain the speaker route with a second microphone stream.
-    // The primary recorder already handles listening and releases its tracks before playback.
-    if(ios||micStream||!navigator.mediaDevices?.getUserMedia)return;
-    try{
-      micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
-      const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();await ac.resume();
-      analyser=ac.createAnalyser();analyser.fftSize=512;ac.createMediaStreamSource(micStream).connect(analyser);
-      data=new Uint8Array(analyser.fftSize);loop();
-    }catch(e){stopMonitor();}
+  const tracksOff=stream=>stream?.getTracks().forEach(t=>t.stop());
+  const setCls=(name,on)=>overlay.classList.toggle(name,!!on);
+  let camStream=null,camVersion=0,micVersion=0,monitor=null,wasOpen=false;
+  let lastNod=0,voiceStart=0,nodTimer,pauseTimer;
+  // Reuse the primary recorder for visual reactions. Never open a second
+  // microphone during dictation or while waiting for a permission decision.
+  function clearReaction(){
+    clearTimeout(pauseTimer);clearTimeout(nodTimer);voiceStart=0;
+    setCls('ft-you',false);setCls('ft-nod',false);
   }
-  function stopMonitor(){cancelAnimationFrame(raf);micStream?.getTracks().forEach(t=>t.stop());micStream=null;if(ac)ac.close().catch(()=>{});ac=null;analyser=null;setCls('ft-you',false);}
-  function loop(){
-    if(!analyser)return;
-    analyser.getByteTimeDomainData(data);let sum=0;for(const b of data)sum+=((b-128)/128)**2;
-    const rms=Math.sqrt(sum/data.length), now=Date.now(), st=window.TBTCall.state;
-    if(st==='listening'){
-      speakSince=0;
-      if(rms>.03){if(!talking){talking=true;voiceStart=now;}lastVoice=now;}
-      // a short pause after a phrase gets a nod, like someone really hearing you
-      if(talking&&now-lastVoice>380){talking=false;if(now-voiceStart>700)nod();}
-      setCls('ft-you',rms>.03);
-    }else if(st==='speaking'){
-      setCls('ft-you',false);talking=false;
-      // learn how much of his own voice leaks back into the mic, then let a real voice cut in
-      if(!speakSince){speakSince=now;echoFloor=0;loudSince=0;}
-      if(now-speakSince<700){echoFloor=Math.max(echoFloor,rms);}
-      else if(window.TBTCall.handsFree){
-        const gate=Math.max(.075,echoFloor*2.6);
-        if(rms>gate){if(!loudSince)loudSince=now;if(now-loudSince>320){loudSince=0;speakSince=0;window.TBTCall.interrupt();}}
-        else loudSince=0;
+  document.addEventListener('tbt-voice-activity',()=>{
+    if(!call.open||call.state!=='listening')return;
+    const now=Date.now();
+    if(!voiceStart)voiceStart=now;
+    setCls('ft-you',true);clearTimeout(pauseTimer);
+    pauseTimer=setTimeout(()=>{
+      setCls('ft-you',false);
+      if(call.open&&call.state==='listening'&&now-voiceStart>320&&now-lastNod>2200){
+        lastNod=now;setCls('ft-nod',true);
+        nodTimer=setTimeout(()=>setCls('ft-nod',false),900);
       }
-    }else{speakSince=0;talking=false;setCls('ft-you',false);}
-    raf=requestAnimationFrame(loop);
+      voiceStart=0;
+    },380);
+  });
+  // Only listen for interruptions while speaking with hands-free enabled.
+  // iOS can switch to the earpiece if a microphone opens during playback.
+  const canMonitor=()=>!ios&&call.open&&call.handsFree&&call.state==='speaking'&&navigator.mediaDevices?.getUserMedia;
+  function stopMonitor(){
+    ++micVersion;
+    if(!monitor)return;
+    cancelAnimationFrame(monitor.raf);tracksOff(monitor.stream);
+    monitor.ac?.close().catch(()=>{});monitor=null;
   }
-
-  async function camOn(){
+  async function startMonitor(){
+    if(monitor||!canMonitor())return;
+    const version=++micVersion,session=monitor={};
+    const valid=()=>version===micVersion&&canMonitor();
     try{
-      camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:640}},audio:false});
-      selfVideo.srcObject=camStream;selfVideo.play().catch(()=>{});
-      setCls('ft-video',true);setCls('ft-split',true);camBtn.setAttribute('aria-pressed','true');camBtn.textContent='Camera off';
-      window.TBTCall.handsFreeOn();startMonitor();
-    }catch(e){
-      const cap=$('#callCaption');if(cap)cap.textContent=e?.name==='NotAllowedError'?'Allow the camera to see yourself on the call. Jesus still hears you without it.':'Camera unavailable on this device. You can still talk hands-free.';
-      window.TBTCall.handsFreeOn();startMonitor();
-    }
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+      if(!valid()){tracksOff(stream);return;}
+      session.stream=stream;
+      const AC=window.AudioContext||window.webkitAudioContext;
+      const ac=session.ac=new AC();await ac.resume();
+      if(!valid())return;
+      const analyser=ac.createAnalyser();analyser.fftSize=512;
+      ac.createMediaStreamSource(stream).connect(analyser);
+      const data=new Uint8Array(analyser.fftSize),start=Date.now();
+      let echoFloor=0,loudSince=0;
+      const tick=()=>{
+        if(!valid())return;
+        analyser.getByteTimeDomainData(data);
+        let sum=0;for(const b of data)sum+=((b-128)/128)**2;
+        const rms=Math.sqrt(sum/data.length),now=Date.now();
+        if(now-start<700)echoFloor=Math.max(echoFloor,rms);
+        else if(rms>Math.max(.075,echoFloor*2.6)){
+          if(!loudSince)loudSince=now;
+          if(now-loudSince>320){stopMonitor();call.interrupt();return;}
+        }else loudSince=0;
+        session.raf=requestAnimationFrame(tick);
+      };
+      tick();
+    }catch{if(version===micVersion)stopMonitor();}
   }
-  function camOff(){camStream?.getTracks().forEach(t=>t.stop());camStream=null;selfVideo.srcObject=null;setCls('ft-video',false);setCls('ft-split',false);camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';}
-  let declined=false;
-  camBtn.onclick=()=>{window.TBTVoice?.prime();if(camStream){declined=true;camOff();}else{declined=false;camOn();}};
-  // Every live call opens face to face, like a video call: his face on top, your camera below, hands-free talk.
-  let wasOpen=false;
+  async function camOn(){
+    if(!call.open||camStream||camBtn.disabled)return;
+    const version=++camVersion;
+    camBtn.disabled=true;
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:640}},audio:false});
+      if(version!==camVersion||!call.open){tracksOff(stream);return;}
+      camStream=stream;
+      selfVideo.srcObject=stream;selfVideo.play().catch(()=>{});
+      setCls('ft-video',true);setCls('ft-split',true);camBtn.setAttribute('aria-pressed','true');camBtn.textContent='Camera off';
+    }catch{
+      if(version===camVersion)camBtn.textContent='Retry camera';
+    }finally{if(version===camVersion)camBtn.disabled=false;}
+  }
+  function camOff(){
+    ++camVersion;tracksOff(camStream);camStream=null;selfVideo.srcObject=null;
+    setCls('ft-video',false);setCls('ft-split',false);camBtn.disabled=false;camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';
+  }
+  camBtn.onclick=()=>{window.TBTVoice?.prime();if(camStream)camOff();else camOn();};
   new MutationObserver(()=>{
-    const open=overlay.classList.contains('on');
-    if(open&&!wasOpen&&!declined&&!camStream&&navigator.mediaDevices?.getUserMedia)window.TBTCamReady=camOn();
-    if(!open)window.TBTCamReady=null;
+    const open=call.open;
+    if(open&&!wasOpen){
+      wasOpen=true;
+      call.handsFreeOn();
+      if(navigator.mediaDevices?.getUserMedia)window.TBTCamReady=camOn();
+    }
     wasOpen=open;
   }).observe(overlay,{attributes:true,attributeFilter:['class']});
-
-  // reactions also run in plain hands-free mode, once the mic is already allowed
-  new MutationObserver(()=>{
-    const st=overlay.dataset.state;
-    if(st==='listening'&&overlay.classList.contains('on'))startMonitor();
-  }).observe(overlay,{attributes:true,attributeFilter:['data-state']});
-  document.addEventListener('tbt-call-end',()=>{camOff();stopMonitor();declined=false;});
+  const sync=new MutationObserver(()=>{
+    if(call.state!=='listening')clearReaction();
+    if(canMonitor())startMonitor();else stopMonitor();
+  });
+  sync.observe(overlay,{attributes:true,attributeFilter:['data-state']});
+  const hands=document.querySelector('#handsFreeBtn');
+  if(hands)sync.observe(hands,{attributes:true,attributeFilter:['aria-pressed']});
+  document.addEventListener('tbt-call-end',()=>{
+    wasOpen=false;window.TBTCamReady=null;
+    camOff();stopMonitor();clearReaction();
+  });
 })();

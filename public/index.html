@@ -17,6 +17,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css?v=17">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Truth Be Told","url":"https://truth-be-told-tlmr.onrender.com/","applicationCategory":"LifestyleApplication","description":"Talk live with an AI portrayal of Jesus grounded in the Gospels. Voice and chat, any language.","offers":{"@type":"Offer","price":"20","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"HSW365 Media","url":"https://hsw365.net"}}</script>
+<style>
+#callOverlay[data-state=idle] #callCaption:not(:empty){display:block!important;top:auto;bottom:155px;background:#101012e6;max-height:25vh;overflow:auto;padding:10px;border-radius:12px;font-size:16px}
+#callOverlay #vTalk{transition:opacity .11s ease,scale .9s ease,rotate .9s ease}
+#usePin{margin-top:10px}
+</style>
 </head>
 <body>
 <header class="top">
@@ -100,12 +105,13 @@
 
 <dialog id="signinDialog">
   <form method="dialog" id="signinForm">
-    <button class="x" value="cancel" aria-label="Close">×</button>
+    <button class="x" id="signinClose" type="button" aria-label="Close">×</button>
     <img src="/media/jesus-frame.jpg" alt="" class="dlg-face">
     <h3>Start talking with Jesus</h3>
     <p>Enter your email to begin.</p>
     <input id="email" type="email" placeholder="you@example.com" required autocomplete="email">
     <button class="btn primary wide" id="signinSubmit" value="default">Continue</button>
+    <button type="button" id="usePin" class="btn ghost wide">Use owner PIN</button>
     <small id="signinMessage" class="msg"></small>
   </form>
 </dialog>
@@ -175,11 +181,11 @@
   <div class="call-fine">AI portrayal of Jesus · based on the Gospels · just talk, or type</div>
 </div>
 
-<script src="/voice.js?v=9"></script>
-<script src="/mic.js?v=2"></script>
-<script src="/app.js?v=17"></script>
-<script src="/call.js?v=19"></script>
-<script src="/facetime.js?v=4"></script>
+<script src="/voice.js?v=28"></script>
+<script src="/mic.js?v=28"></script>
+<script src="/app.js?v=28"></script>
+<script src="/call.js?v=28"></script>
+<script src="/facetime.js?v=28"></script>
 <script src="https://hsw365.github.io/iRUN/join/hsw-affiliate.js" defer></script>
 </body>
 </html>

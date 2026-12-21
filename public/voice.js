@@ -1,4 +1,4 @@
-/* Shared voice playback for chat and live conversations. Local device voice first; local server WAV fallback. */
+/* Shared voice playback for chat and live conversations. iRUN audio with device speech fallback. */
 (function(){
   let ctx=null, source=null, media=null, utterance=null, controller=null, generation=0, timer=null, raf=0;
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -12,7 +12,7 @@
   function prime(){
     if(navigator.userActivation?.isActive!==false)keepAlive();
     if(!media && !source && (!navigator.userActivation || navigator.userActivation.isActive)){try{if(navigator.audioSession)navigator.audioSession.type='playback';const a=audioElement();if(!a.src){a.src=silentWav();a.load();a.play().catch(()=>{});}}catch{}}
-    try{const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!ios){ctx ||= new AC();ctx.resume().catch(()=>{});if(!unlocked&&navigator.userActivation?.isActive!==false){const b=ctx.createBufferSource();b.buffer=ctx.createBuffer(1,1,22050);b.connect(ctx.destination);b.start(0);unlocked=true;}}}catch{}
+    try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){ctx ||= new AC();ctx.resume().catch(()=>{});if(!unlocked&&navigator.userActivation?.isActive!==false){const b=ctx.createBufferSource();b.buffer=ctx.createBuffer(1,1,22050);b.connect(ctx.destination);b.start(0);unlocked=true;}}}catch{}
     try{window.speechSynthesis?.getVoices();}catch{}
     // iPhone only lets the page speak later if speech was started once inside a tap: start a silent one now.
     if(ios&&!speechUnlocked&&'speechSynthesis' in window&&navigator.userActivation?.isActive!==false){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);speechUnlocked=true;}catch{}}
@@ -28,27 +28,32 @@
   function play(text,cb={}){
     const directReplay=ios&&text===lastText&&navigator.userActivation?.isActive===true;lastText=text;
     stop();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}prime();const id=generation,valid=()=>id===generation;
-    let started=false,completed=false,fallback=false,deviceTried=false;
-    const begin=(duration,mode)=>{if(!valid()||completed)return;started=true;cb.start?.(duration,mode);};
+    let serverTried=false,started=false,completed=false,fallback=false,deviceTried=false;
+    const begin=(duration,mode)=>{if(!valid()||completed||started)return;started=true;cb.start?.(duration,mode);};
     const done=()=>{if(!valid()||completed)return;if(!started){error();return;}completed=true;clearTimeout(timer);cancelAnimationFrame(raf);utterance=null;source=null;media=null;cb.end?.();};
     const error=()=>{if(!valid()||completed)return;completed=true;clearTimeout(timer);cancelAnimationFrame(raf);cb.error?.();};
     async function wav(){
-      if(!valid()||fallback||completed)return;fallback=true;clearTimeout(timer);
+      if(!valid()||fallback||completed)return;serverTried=true;fallback=true;clearTimeout(timer);
       if(utterance){utterance.onend=null;utterance.onerror=null;utterance.onstart=null;utterance.onboundary=null;try{speechSynthesis.cancel();}catch{}utterance=null;}
       try{
-        controller=new AbortController();timer=setTimeout(()=>controller?.abort(),11000);
+        controller=new AbortController();timer=setTimeout(()=>controller?.abort(),14500);
         let bytes=cachedText===text?cachedBytes:null;
         if(!bytes){const r=await fetch('/api/speak',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:navigator.language||'en'}),signal:controller.signal});
         if(!r.ok)throw Error('Voice server returned '+r.status);bytes=await r.arrayBuffer();if(!valid())return;cachedText=text;cachedBytes=bytes;cachedType=r.headers.get('Content-Type')||'audio/wav';}clearTimeout(timer);if(!valid())return;
-        if(ctx&&!ios){
+        if(ctx){
           try{
             await Promise.race([ctx.resume(),new Promise(resolve=>setTimeout(resolve,1000))]);if(ctx.state!=='running')throw Error('Audio blocked');
             const decoded=await ctx.decodeAudioData(bytes.slice(0));if(!valid())return;
             source=ctx.createBufferSource();source.buffer=decoded;
             const analyser=ctx.createAnalyser();analyser.fftSize=512;source.connect(analyser);analyser.connect(ctx.destination);
             const data=new Uint8Array(analyser.fftSize);
+            // iRUN engine/live-talking-face.js noise floor and envelope.
+            let level=0, last=performance.now();
             source.onended=done;source.start();begin(decoded.duration*1000,'audio');
-            const tick=()=>{if(!valid()||completed)return;analyser.getByteTimeDomainData(data);let sum=0;for(const x of data)sum+=((x-128)/128)**2;cb.level?.(Math.min(1,Math.sqrt(sum/data.length)*7));raf=requestAnimationFrame(tick);};tick();
+            const tick=()=>{if(!valid()||completed)return;analyser.getByteTimeDomainData(data);let sum=0;for(const x of data)sum+=((x-128)/128)**2;
+              const now=performance.now(), target=Math.min(1,Math.max(0,(Math.sqrt(sum/data.length)-.013)*7));
+              level+=(target-level)*(1-Math.exp(-(now-last)/(target>level?35:65)));
+              last=now;cb.level?.(level);raf=requestAnimationFrame(tick);};tick();
             return;
           }catch(e){if(!valid())return;source=null;}
         }
@@ -56,11 +61,13 @@
         audio.onended=()=>{URL.revokeObjectURL(url);done();};audio.onerror=()=>{URL.revokeObjectURL(url);if(!deviceTried){fallback=false;device();}else error();};
         audio.onplaying=()=>{if(!valid())return;clearTimeout(timer);let prev=audio.currentTime;let lastProgress=performance.now();const check=()=>{if(!valid()||completed)return;if(audio.currentTime>prev+.015){lastProgress=performance.now();prev=audio.currentTime;if(!started)begin(Number.isFinite(audio.duration)?audio.duration*1000:undefined,'device');}else if(performance.now()-lastProgress>5000&&!audio.ended){audio.pause();if(!deviceTried){fallback=false;device();}else error();return;}raf=requestAnimationFrame(check);};raf=requestAnimationFrame(check);};
         try{await Promise.race([audio.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Playback timeout')),5000);})]);clearTimeout(timer);}catch(e){audio.onended=audio.onerror=audio.onplaying=null;audio.pause();media=null;URL.revokeObjectURL(url);throw e;}
-      }catch(e){if(!deviceTried&&valid()&&!completed){fallback=false;device();}else error();}
+      }catch(e){if(!valid()||completed)return;
+        clearTimeout(timer);
+        if(!deviceTried&&!started){fallback=false;device();}else error();}
     }
     function device(){
     deviceTried=true;
-    const next=()=>{if(fallback||completed||!valid())return;wav();};
+    const next=()=>{if(fallback||completed||!valid())return;if(serverTried)error();else wav();};
     if(!('speechSynthesis' in window&&'SpeechSynthesisUtterance' in window)){next();return;}
     try{
       // Speak sentence by sentence: iPhone and Chrome both cut very long single utterances short.
@@ -76,7 +83,7 @@
         u.onstart=()=>{if(!valid()||fallback)return;if(!started){clearTimeout(timer);begin(undefined,'device');timer=setTimeout(()=>{if(valid()&&!completed){stop();cb.error?.();}},Math.max(30000,text.length*130));}};
         u.onboundary=()=>{if(valid()&&!fallback)cb.boundary?.();};
         u.onend=()=>{if(fallback||!valid())return;if(started)say();else next();};
-        u.onerror=e=>{if(fallback||!valid())return;if(e?.error==='interrupted'||e?.error==='canceled')return;if(started)say();else next();};
+        u.onerror=e=>{if(fallback||!valid())return;if(started)error();else next();};
         speechSynthesis.speak(u);
       };
       timer=setTimeout(()=>{if(!started)next();},2500);
@@ -85,11 +92,12 @@
     }catch{}
     next();
     }
-    // The phone's own voice starts at once and needs no server; the server voice is the backup.
-    device();
+    if(directReplay && cachedText!==text)device();
+    else wav();
   }
-  document.addEventListener('pointerdown',prime,{capture:true,passive:true});
-  document.addEventListener('touchend',prime,{capture:true,passive:true});
-  document.addEventListener('click',prime,{capture:true,passive:true});
+  // Avoid switching iOS into playback while the mic is recording.
+  document.addEventListener('click',e=>{
+    if(e.target.closest('[data-call],#ownerGo,#signinSubmit,#chatForm button[type=submit]'))prime();
+  },{capture:true,passive:true});
   window.TBTVoice={prime,play,stop,release};
 })();

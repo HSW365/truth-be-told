@@ -3,13 +3,14 @@
   const $ = s => document.querySelector(s);
   const overlay = $('#callOverlay'), statusEl = $('#callStatus'), capEl = $('#callCaption'), talkBtn = $('#talkBtn'), timerEl = $('#callTimer');
   const feed = $('#liveFeed'), input = $('#liveInput'), vIdle = $('#vIdle'), vTalk = $('#vTalk');
+  let callId=0;
   let state = 'idle', history = [], rec = null, heard = '', player = null, t0 = 0, timer = null, revealT = null, busy = false;
   // Mouth driver: the talking video shows only while words are actually being spoken (word cues from the
   // phone's voice, or loudness from the audio), so his mouth moves with his words and rests between phrases.
   const liveFace=(()=>{let t=0;const talk=on=>overlay.classList.toggle('mouth-quiet',!on);
     const pulse=ms=>{talk(true);clearTimeout(t);t=setTimeout(()=>talk(false),ms);};
     return{idle(){clearTimeout(t);talk(true);},stop(){this.idle();},close(){this.idle();},speech(){clearTimeout(t);talk(true);},
-      level(x){if(x>.05)pulse(260);},boundary(){pulse(520);}};})(); const hero=$('#heroVideo'); if(hero){const show=()=>hero.classList.add('on');hero.addEventListener('playing',show);if(!hero.paused)show();}
+      level(x){if(x>.05)pulse(145);},boundary(){pulse(330);}};})(); const hero=$('#heroVideo'); if(hero){const show=()=>hero.classList.add('on');hero.addEventListener('playing',show);if(!hero.paused)show();}
   let generation = 0, speechTimeout = null, greetingTimeout = null, speechURL = null;
   const handsButton = $('#handsFreeBtn');
   let handsFree = false, autoMicTimer = null, autoRecognition = false, emptyTurns = 0;
@@ -20,7 +21,7 @@
     if(!handsFree && autoRecognition && rec){
       const old=rec;rec=null;autoRecognition=false;
       try{old.abort();}catch(e){}
-      if(state==='listening')setState('idle','Live · listening');
+      talkBtn.classList.remove('held');setState('idle','Ready');
     }
     if(handsFree)emptyTurns=0;
   }
@@ -44,7 +45,7 @@
     const open=overlay.classList.contains('on');
     const talk=s==='speaking'&&ok(vTalk);
     const target=talk?vTalk:vIdle;
-    for(const v of [vIdle,vTalk]){if(!v)continue;v.muted=true;v.playsInline=true;v.classList.toggle('show',v===target&&ok(v));if(open&&v===target){v.play().catch(()=>{});}else if(v!==target||!open){v.pause();}}
+    for(const v of [vIdle,vTalk]){if(!v)continue;v.muted=true;v.playsInline=true;v.classList.toggle('show',v===target&&ok(v));if(open&&(v===target||v===vIdle)){v.play().catch(()=>{});}else if(v!==target||!open){v.pause();}}
   }
   function setState(s, text) { state = s; overlay.dataset.state = s; statusEl.textContent = text; face(s); }
   [vIdle,vTalk].forEach(v=>{if(v){v.addEventListener('loadeddata',()=>face(state));v.addEventListener('canplay',()=>face(state));}});
@@ -78,24 +79,26 @@
       start:(duration,mode)=>{if(!valid())return;setState('speaking','Speaking');if(mode==='audio')liveFace?.level(0);else liveFace?.speech();reveal(text,duration||est);},
       level:x=>{if(valid())liveFace?.level(x);},
       boundary:()=>{if(valid())liveFace?.boundary();},
-      end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.idle();capEl.textContent=text;setState('idle','Live · listening');resumeHandsFree();},
+      end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.idle();capEl.textContent='';setState('idle',handsFree?'Ready to listen':'Tap the mic to speak');resumeHandsFree();},
       error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Audio blocked or unavailable · tap Replay voice');}
     });
   }
-  $('#liveReplay').onclick=()=>{window.TBTVoice.prime();if(latestReply&&!busy&&!rec)speak(latestReply);};
+  $('#liveReplay').onclick=()=>{window.TBTVoice.prime();if(!latestReply||busy)return;
+    if(autoRecognition&&rec){const old=rec;rec=null;autoRecognition=false;old.abort();talkBtn.classList.remove('held');}
+    if(!rec){clearTimeout(autoMicTimer);speak(latestReply);}};
   async function ask(q) {
-    q = (q || '').trim(); if (!q || busy) return; busy = true;
+    q = (q || '').trim(); if (!q || busy) return; busy = true;const requestCall=callId;
     clearTimeout(greetingTimeout);clearTimeout(autoMicTimer);
     if(rec){const old=rec;rec=null;autoRecognition=false;try{old.abort();}catch(e){}}
     emptyTurns=0;stopSpeaking(); comment(me(), q, 'mine'); setState('thinking', 'Question received · preparing answer…');
     capEl.textContent = 'Heard: '+q;
     try {
       const answer = await window.TBT.askHost(q, history, 'call');
-      if(!overlay.classList.contains('on')){busy=false;return;}
+      if(requestCall!==callId||!overlay.classList.contains('on'))return;
       history.push({role: 'user', content: q}, {role: 'assistant', content: answer}); history = history.slice(-16);
       
       speak(answer);
-    } catch (e) { setHandsFree(false);setState('idle', 'Unable to answer · try again'); capEl.textContent = e.message; }
+    } catch (e) { if(requestCall!==callId)return;setHandsFree(false);setState('idle', 'Unable to answer · try again'); capEl.textContent = e.message; }
     busy = false;
     if(state==='idle')resumeHandsFree();
   }
@@ -113,8 +116,8 @@
         onReady:()=>{if(rec===recording){setState('listening','Listening to you…');talkBtn.classList.add('held');}},
         onProcessing:()=>{if(rec===recording){setState('thinking','Transcribing your question…');talkBtn.classList.remove('held');}},
         onText:q=>{if(clear()){input.value='';emptyTurns=0;capEl.textContent='Heard: '+q;ask(q);}},
-        onEmpty:()=>{if(clear()){setState('idle','Live · listening');capEl.textContent='No speech heard. Try the microphone again.';if(handsFree&&++emptyTurns<3)resumeHandsFree();else setHandsFree(false);}},
-        onError:e=>{if(clear()){setHandsFree(false);setState('idle','Live · listening');capEl.textContent=e?.name==='NotAllowedError'?'Allow microphone access in your browser, or open this site in Safari.':(e?.message||'Microphone unavailable.');}}
+        onEmpty:()=>{if(clear()){setState('idle','Ready');capEl.textContent='No speech heard. Try the microphone again.';if(handsFree&&++emptyTurns<3)resumeHandsFree();else setHandsFree(false);}},
+        onError:e=>{if(clear()){setHandsFree(false);setState('idle','Ready');capEl.textContent=e?.name==='NotAllowedError'?'Allow microphone access in your browser, or open this site in Safari.':(e?.message||'Microphone unavailable.');}}
       });
       rec=recording;return;
     }
@@ -134,48 +137,53 @@
       if(rec!==recognition)return;
       if(e.error==='no-speech')return;
       const message=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Your microphone is blocked. Allow it, or type your comment.':'Microphone unavailable. Type your comment instead.';
-      rec=null;autoRecognition=false;window.TBTRecorder?.reset();setHandsFree(false);setState('idle','Live · listening');capEl.textContent=message+' Tap mic again to retry.';
+      rec=null;autoRecognition=false;window.TBTRecorder?.reset();setHandsFree(false);setState('idle','Ready');capEl.textContent=message+' Tap mic again to retry.';
     };
     recognition.onend=()=>{
       if(rec!==recognition)return;
       const q=heard;rec=null;autoRecognition=false;input.value='';
       if(state!=='listening'||!overlay.classList.contains('on'))return;
       if(q){emptyTurns=0;ask(q);return;}
-      setState('idle','Live · listening');
+      setState('idle','Ready');
       if(handsFree&&++emptyTurns>=3){setHandsFree(false);capEl.textContent='Tap Hands-free to listen again.';return;}
       resumeHandsFree();
     };
     setState('listening','Listening to you…');
     try{recognition.start();}
-    catch(e){rec=null;autoRecognition=false;setHandsFree(false);setState('idle','Live · listening');capEl.textContent='Microphone unavailable. Type your comment instead.';}
+    catch(e){rec=null;autoRecognition=false;setHandsFree(false);setState('idle','Ready');capEl.textContent='Microphone unavailable. Type your comment instead.';}
   }
   function endTalk(){if(rec&&!autoRecognition&&state==='listening'){try{rec.stop();}catch(e){}}}
 
   async function openCall() {
     window.TBTVoice?.prime();
-    for(const v of [vIdle,vTalk]){if(v){v.muted=true;v.play().catch(()=>{});}}
+
     if (!(await window.TBT.ensureSession(openCall))) return;
     if(overlay.classList.contains('on'))return;
     setHandsFree(false);
+    const opening=++callId;
+    document.dispatchEvent(new Event('tbt-call-start'));
+    stopSpeaking();capEl.textContent='';input.value='';
     overlay.classList.add('on'); liveFace?.idle(); document.body.style.overflow = 'hidden';
     [vIdle, vTalk].forEach(v => { if (v) { v.currentTime = 0; v.play().catch(() => {}); } });
     history = [];latestReply='';feed.innerHTML = ''; t0 = Date.now(); timerEl.textContent = '0:00';
     timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); timerEl.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
     comment('', 'You joined Jesus’s live', 'sys');
     setState('thinking', 'Going live…');
+    const initialTurn=generation;
     greetingTimeout=setTimeout(async () => { if(!overlay.classList.contains('on'))return;
       // Let the camera prompt finish first: on iPhone a system prompt cuts off speech that has already started.
       try{if(window.TBTCamReady)await Promise.race([window.TBTCamReady,new Promise(r=>setTimeout(r,9000))]);}catch{}
-      if(!overlay.classList.contains('on'))return; const hi = 'Peace be with you, ' + (me() === 'owner' ? 'my friend' : me()) + '. I’m glad you’re here. Ask me anything, type it or hold the mic.'; speak(hi); }, 700);
+      if(opening!==callId||initialTurn!==generation||busy||rec||!overlay.classList.contains('on'))return;
+      const hi='Peace be with you. What’s on your heart today?'; speak(hi); }, 700);
   }
-  function endCall() { document.dispatchEvent(new Event('tbt-call-end'));window.TBTVoice?.release?.();setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
+  function endCall() { ++callId;busy=false;talkBtn.classList.remove('held'); document.dispatchEvent(new Event('tbt-call-end'));window.TBTVoice?.release?.();setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
 
   let pressStart=0,pressWasActive=false;
   talkBtn.addEventListener('pointerdown',e=>{
     window.TBTVoice?.prime();e.preventDefault();pressStart=performance.now();pressWasActive=!!rec;
     try{talkBtn.setPointerCapture(e.pointerId);}catch{}
-    if(rec){if(autoRecognition){setHandsFree(false);startTalk();}else endTalk();return;}
-    setHandsFree(false);talkBtn.classList.add('held');startTalk();
+    if(rec){if(state==='listening')rec.stop();return;}
+    if(busy)return;talkBtn.classList.add('held');startTalk();
   });
   talkBtn.addEventListener('pointerup',()=>{
     if(!pressWasActive&&performance.now()-pressStart>450)endTalk();
@@ -190,7 +198,7 @@
   window.TBTCall={
     get state(){return state;},get handsFree(){return handsFree;},get open(){return overlay.classList.contains('on');},
     handsFreeOn(){if(!handsFree&&handsButton)handsButton.click();},
-    interrupt(){if(state!=='speaking'||busy||rec)return false;stopSpeaking();setState('idle','Live · listening');startTalk(true);return true;}
+    interrupt(){if(state!=='speaking'||busy||rec)return false;stopSpeaking();setState('idle','Ready');startTalk(true);return true;}
   };
   document.querySelectorAll('[data-call]').forEach(b => b.addEventListener('click', openCall));
 })();
