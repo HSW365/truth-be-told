@@ -8,6 +8,17 @@
   const pip=document.createElement('div');pip.className='self-pip';pip.innerHTML='<video playsinline muted autoplay></video><small>You · only you see your camera</small>';
   overlay.append(pip);
   const selfVideo=pip.querySelector('video');
+  // Preview of the "Real AI" live look: you on top, Jesus below, label on his panel. Turn on with ?look=ai, off with ?look=classic.
+  try{const q=new URLSearchParams(location.search).get('look');if(q==='ai')localStorage.setItem('tbtLook','ai');if(q==='classic')localStorage.removeItem('tbtLook');}catch{}
+  let aiLook=false;try{aiLook=localStorage.getItem('tbtLook')==='ai';}catch{}
+  if(aiLook){
+    overlay.classList.add('look-ai');
+    const tag=document.createElement('div');tag.className='ai-tag';tag.innerHTML='REAL AI<br>ASK ME ANYTHING';overlay.querySelector('.stage').append(tag);
+    const fine=overlay.querySelector('.call-fine');if(fine)fine.textContent='You’re talking to an AI portrayal of Jesus. It can make mistakes.';
+    pip.querySelector('small').textContent='You';
+    // ?split=1 shows the two-panel layout even on a device with no camera (for checking the look).
+    if(/[?&]split=1\b/.test(location.search))new MutationObserver(()=>{if(overlay.classList.contains('on'))setCls('ft-split',true);}).observe(overlay,{attributes:true,attributeFilter:['class']});
+  }
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const tracksOff=stream=>stream?.getTracks().forEach(t=>t.stop());
   const setCls=(name,on)=>overlay.classList.toggle(name,!!on);
