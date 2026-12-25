@@ -64,7 +64,10 @@
         const url=URL.createObjectURL(new Blob([bytes],{type:cachedType}));objectURL=url;const audio=audioElement();audio.pause();audio.src=url;audio.muted=false;audio.volume=1;media=audio;
         audio.onended=()=>{URL.revokeObjectURL(url);done();};audio.onerror=()=>{URL.revokeObjectURL(url);if(!deviceTried){fallback=false;device();}else error();};
         audio.onplaying=()=>{if(!valid())return;clearTimeout(timer);let prev=audio.currentTime;let lastProgress=performance.now();const check=()=>{if(!valid()||completed)return;if(audio.currentTime>prev+.015){lastProgress=performance.now();prev=audio.currentTime;if(!started)begin(Number.isFinite(audio.duration)?audio.duration*1000:undefined,'device');}else if(performance.now()-lastProgress>5000&&!audio.ended){audio.pause();if(!deviceTried){fallback=false;device();}else error();return;}raf=requestAnimationFrame(check);};raf=requestAnimationFrame(check);};
-        try{await Promise.race([audio.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Playback timeout')),5000);})]);clearTimeout(timer);}catch(e){audio.onended=audio.onerror=audio.onplaying=null;audio.pause();media=null;URL.revokeObjectURL(url);throw e;}
+        try{await Promise.race([audio.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Playback timeout')),5000);})]);clearTimeout(timer);}catch(e){
+          // Preview on iPhone: if the phone blocks the sound, ask for one tap and play it inside that tap.
+          if(mediaOnly&&valid()&&!completed){clearTimeout(timer);document.dispatchEvent(new CustomEvent('tbt-sound-blocked',{detail:{reason:e?.name||e?.message||'blocked',retry:()=>{audio.muted=false;audio.volume=1;return audio.play();}}}));return;}
+          audio.onended=audio.onerror=audio.onplaying=null;audio.pause();media=null;URL.revokeObjectURL(url);throw e;}
       }catch(e){if(!valid()||completed)return;
         clearTimeout(timer);
         if(!deviceTried&&!started){fallback=false;device();}else error();}

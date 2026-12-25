@@ -22,6 +22,14 @@
     const start=document.createElement('button');start.type='button';start.className='ai-start';start.innerHTML='<b>Tap to start</b><span>Turn your volume up. Jesus will talk to you.</span>';overlay.append(start);
     let release=null;
     start.onclick=()=>{window.TBTVoice?.prime();overlay.classList.remove('ai-gate');const cam=navigator.mediaDevices?.getUserMedia?camOn():Promise.resolve();Promise.race([cam,new Promise(r=>setTimeout(r,8000))]).finally(()=>{release?.();release=null;});};
+    // If the phone blocks his voice, one tap on this button plays it.
+    const hear=document.createElement('button');hear.type='button';hear.className='ai-hear';hear.innerHTML='<b>Tap to hear Jesus</b><span></span>';overlay.append(hear);
+    let retry=null;
+    document.addEventListener('tbt-sound-blocked',e=>{retry=e.detail.retry;hear.querySelector('span').textContent='Your phone held back the sound ('+e.detail.reason+').';hear.classList.add('on');});
+    hear.onclick=()=>{hear.classList.remove('on');const r=retry;retry=null;try{r?.().catch(err=>{hear.querySelector('span').textContent='Still blocked ('+(err?.name||'error')+'). Turn the silent switch off, volume up, or open this page in Safari.';hear.classList.add('on');retry=r;});}catch{}};
+    // In-app browsers (inside another app) often block the camera and sound: say so plainly.
+    const ua=navigator.userAgent||'';const inApp=ios&&(!/Safari\//.test(ua)||/FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat|TikTok|musical_ly/i.test(ua));
+    if(inApp||!navigator.mediaDevices?.getUserMedia){const tip=document.createElement('div');tip.className='ai-tip';tip.textContent='For his voice and your camera, open this page in Safari: tap the share or compass icon, then Open in Safari.';overlay.append(tip);}
     window.TBTAiGateOpen=()=>{overlay.classList.add('ai-gate');window.TBTStartGate=new Promise(r=>{release=r;});};
     // ?split=1 shows the two-panel layout even on a device with no camera (for checking the look).
     if(/[?&]split=1\b/.test(location.search))new MutationObserver(()=>{if(overlay.classList.contains('on'))setCls('ft-split',true);}).observe(overlay,{attributes:true,attributeFilter:['class']});
@@ -100,8 +108,9 @@
       camStream=stream;
       selfVideo.srcObject=stream;selfVideo.play().catch(()=>{});
       setCls('ft-video',true);setCls('ft-split',true);camBtn.setAttribute('aria-pressed','true');camBtn.textContent='Camera off';
-    }catch{
+    }catch(e){
       if(version===camVersion)camBtn.textContent='Retry camera';
+      if(aiLook){const n=e?.name||'';const b=pip.querySelector('.pip-cam');if(b)b.textContent=n==='NotAllowedError'?'Camera blocked. Tap to try again, or allow Camera for this site in Settings.':'This browser can\u2019t open your camera ('+(n||'no camera')+'). Open this page in Safari.';}
     }finally{if(version===camVersion)camBtn.disabled=false;}
   }
   function camOff(){
