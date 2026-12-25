@@ -172,7 +172,7 @@
     const initialTurn=generation;
     greetingTimeout=setTimeout(async () => { if(!overlay.classList.contains('on'))return;
       // Let the camera prompt finish first: on iPhone a system prompt cuts off speech that has already started.
-      try{if(window.TBTCamReady)await Promise.race([window.TBTCamReady,new Promise(r=>setTimeout(r,9000))]);}catch{}
+      try{if(window.TBTStartGate)await window.TBTStartGate;else if(window.TBTCamReady)await Promise.race([window.TBTCamReady,new Promise(r=>setTimeout(r,9000))]);}catch{}
       if(opening!==callId||initialTurn!==generation||busy||rec||!overlay.classList.contains('on'))return;
       const hi='Peace be with you. What’s on your heart today?'; speak(hi); }, 700);
   }

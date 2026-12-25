@@ -16,6 +16,13 @@
     const tag=document.createElement('div');tag.className='ai-tag';tag.innerHTML='REAL AI<br>ASK ME ANYTHING';overlay.querySelector('.stage').append(tag);
     const fine=overlay.querySelector('.call-fine');if(fine)fine.textContent='You’re talking to an AI portrayal of Jesus. It can make mistakes.';
     pip.querySelector('small').textContent='You';
+    const camTap=document.createElement('button');camTap.type='button';camTap.className='pip-cam';camTap.textContent='Tap to turn on your camera';pip.append(camTap);
+    camTap.onclick=()=>{window.TBTVoice?.prime();camOn();};
+    // One big tap starts the call: it unlocks the sound on iPhone, asks for the camera, then Jesus greets you.
+    const start=document.createElement('button');start.type='button';start.className='ai-start';start.innerHTML='<b>Tap to start</b><span>Turn your volume up. Jesus will talk to you.</span>';overlay.append(start);
+    let release=null;
+    start.onclick=()=>{window.TBTVoice?.prime();overlay.classList.remove('ai-gate');const cam=navigator.mediaDevices?.getUserMedia?camOn():Promise.resolve();Promise.race([cam,new Promise(r=>setTimeout(r,8000))]).finally(()=>{release?.();release=null;});};
+    window.TBTAiGateOpen=()=>{overlay.classList.add('ai-gate');window.TBTStartGate=new Promise(r=>{release=r;});};
     // ?split=1 shows the two-panel layout even on a device with no camera (for checking the look).
     if(/[?&]split=1\b/.test(location.search))new MutationObserver(()=>{if(overlay.classList.contains('on'))setCls('ft-split',true);}).observe(overlay,{attributes:true,attributeFilter:['class']});
   }
@@ -99,7 +106,7 @@
   }
   function camOff(){
     ++camVersion;tracksOff(camStream);camStream=null;selfVideo.srcObject=null;
-    setCls('ft-video',false);setCls('ft-split',false);camBtn.disabled=false;camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';
+    setCls('ft-video',false);setCls('ft-split',aiLook&&call.open);camBtn.disabled=false;camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';
   }
   camBtn.onclick=()=>{window.TBTVoice?.prime();if(camStream)camOff();else camOn();};
   new MutationObserver(()=>{
@@ -107,7 +114,8 @@
     if(open&&!wasOpen){
       wasOpen=true;
       call.handsFreeOn();
-      if(navigator.mediaDevices?.getUserMedia)window.TBTCamReady=camOn();
+      if(aiLook){setCls('ft-split',true);window.TBTAiGateOpen?.();}
+      else if(navigator.mediaDevices?.getUserMedia)window.TBTCamReady=camOn();
     }
     wasOpen=open;
   }).observe(overlay,{attributes:true,attributeFilter:['class']});
@@ -119,7 +127,7 @@
   const hands=document.querySelector('#handsFreeBtn');
   if(hands)sync.observe(hands,{attributes:true,attributeFilter:['aria-pressed']});
   document.addEventListener('tbt-call-end',()=>{
-    wasOpen=false;window.TBTCamReady=null;
+    wasOpen=false;window.TBTCamReady=null;window.TBTStartGate=null;overlay.classList.remove('ai-gate');
     camOff();stopMonitor();clearReaction();
   });
 })();
