@@ -28,7 +28,7 @@
     document.addEventListener('tbt-sound-blocked',e=>{retry=e.detail.retry;hear.querySelector('span').textContent='Your phone held back the sound ('+e.detail.reason+').';hear.classList.add('on');});
     hear.onclick=()=>{hear.classList.remove('on');const r=retry;retry=null;try{r?.().catch(err=>{hear.querySelector('span').textContent='Still blocked ('+(err?.name||'error')+'). Turn the silent switch off, volume up, or open this page in Safari.';hear.classList.add('on');retry=r;});}catch{}};
     // In-app browsers (inside another app) often block the camera and sound: say so plainly.
-    const ua=navigator.userAgent||'';const inApp=ios&&(!/Safari\//.test(ua)||/FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat|TikTok|musical_ly/i.test(ua));
+    const ua=navigator.userAgent||'';const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);const inApp=isIOS&&(!/Safari\//.test(ua)||/FBAN|FBAV|Instagram|Line\/|GSA\/|Snapchat|TikTok|musical_ly/i.test(ua));
     if(inApp||!navigator.mediaDevices?.getUserMedia){const tip=document.createElement('div');tip.className='ai-tip';tip.textContent='For his voice and your camera, open this page in Safari: tap the share or compass icon, then Open in Safari.';overlay.append(tip);}
     window.TBTAiGateOpen=()=>{overlay.classList.add('ai-gate');window.TBTStartGate=new Promise(r=>{release=r;});};
     // ?split=1 shows the two-panel layout even on a device with no camera (for checking the look).
