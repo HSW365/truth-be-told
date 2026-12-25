@@ -13,6 +13,9 @@
   let aiLook=false;try{aiLook=localStorage.getItem('tbtLook')==='ai';}catch{}
   if(aiLook){
     overlay.classList.add('look-ai');
+    // New portrait: an ancient Aramaic Galilean man with Ethiopian features, long face, dark skin, locs.
+    const face='https://lsxdlmrjrcivxwgfkpop.supabase.co/storage/v1/object/public/tbt-media/jesus-aramaic.jpg';
+    const pic=new Image();pic.onload=()=>{overlay.classList.add('new-face');overlay.querySelectorAll('#callPoster,.live-who img').forEach(i=>{i.src=face;});};pic.src=face;
     const tag=document.createElement('div');tag.className='ai-tag';tag.innerHTML='REAL AI<br>ASK ME ANYTHING';overlay.querySelector('.stage').append(tag);
     const fine=overlay.querySelector('.call-fine');if(fine)fine.textContent='You’re talking to an AI portrayal of Jesus. It can make mistakes.';
     pip.querySelector('small').textContent='You';
