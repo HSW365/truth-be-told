@@ -392,6 +392,8 @@ function joinWav(list) {
   head.write('data', 20 + fmt.length); head.writeUInt32LE(data.length, 24 + fmt.length);
   return Buffer.concat([head, data]);
 }
+// Voices that just failed are skipped for 15 minutes, so the answer is not held up waiting on them.
+const voiceDown={gateway:0,neural:0};const voiceOk=k=>Date.now()>voiceDown[k];const voiceFail=k=>{voiceDown[k]=Date.now()+15*60*1000;};
 async function gatewayVoice(text) {
   if (!QUOTA_SECRET) return null;
   const pieces = voicePieces(text);
@@ -418,12 +420,12 @@ app.post('/api/speak',async(req,res)=>{
   const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
   const t0=Date.now();
   // English: the free natural iRun voice first.
-  if(user&&voice==='en'){
+  if(user&&voice==='en'&&voiceOk('gateway')){
     try{const audio=await gatewayVoice(text);if(audio){console.log('voice gateway',Date.now()-t0,'ms');return res.set({'Content-Type':'audio/wav','Cache-Control':'no-store','X-Voice-Engine':'gateway'}).send(audio);}}
-    catch(e){console.warn('Gateway voice unavailable',e?.message||e?.name);}
+    catch(e){voiceFail('gateway');console.warn('Gateway voice unavailable',e?.message||e?.name);}
   }
   // Then the Microsoft neural voice, with the local engine as an offline fallback.
-  if(process.env.NEURAL_TTS!=='0'){
+  if(process.env.NEURAL_TTS!=='0'&&voiceOk('neural')){
     let timer;
     try{
       const tts=new EdgeTTS(text,TTS_VOICE,{rate:process.env.TTS_RATE||'-8%',pitch:process.env.TTS_PITCH||'-7Hz'});
@@ -432,7 +434,7 @@ app.post('/api/speak',async(req,res)=>{
       if(audio.length<256)throw Error('Empty neural audio');
       if(!user){greetingAudio=audio;greetingType='audio/mpeg';}
       return res.set({'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Voice-Engine':'neural'}).send(audio);
-    }catch(e){console.warn('Neural voice unavailable; using local voice',e?.message||e?.name);}finally{clearTimeout(timer);}
+    }catch(e){voiceFail('neural');console.warn('Neural voice unavailable; using local voice',e?.message||e?.name);}finally{clearTimeout(timer);}
   }
   try{
     const task=localVoiceQueue.then(async()=>{

@@ -2,6 +2,10 @@
 (function(){
   let ctx=null, source=null, media=null, utterance=null, controller=null, generation=0, timer=null, raf=0;
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  // Preview look (?look=ai): on iPhone, play his voice only through a media element. Web Audio and the
+  // phone's speech engine are both silenced by the ringer switch; a media element is not.
+  let aiLook=false;try{const q=new URLSearchParams(location.search).get('look');aiLook=q==='ai'||(q!=='classic'&&localStorage.getItem('tbtLook')==='ai');}catch{}
+  const mediaOnly=ios&&aiLook;
   let unlocked=false, speechUnlocked=false, keepEl=null, sharedAudio=null, objectURL=null, cachedText='', cachedBytes=null, cachedType='audio/wav', lastText='';
   function audioElement(){if(!sharedAudio){sharedAudio=new Audio();sharedAudio.playsInline=true;sharedAudio.setAttribute('playsinline','');sharedAudio.preload='auto';}return sharedAudio;}
   function silentWav(){const a=new Uint8Array(204), d=new DataView(a.buffer);for(const [offset,str] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<str.length;i++)a[offset+i]=str.charCodeAt(i);d.setUint32(4,196,true);d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);d.setUint32(40,160,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...a));}
@@ -40,7 +44,7 @@
         let bytes=cachedText===text?cachedBytes:null;
         if(!bytes){const r=await fetch('/api/speak',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:navigator.language||'en'}),signal:controller.signal});
         if(!r.ok)throw Error('Voice server returned '+r.status);bytes=await r.arrayBuffer();if(!valid())return;cachedText=text;cachedBytes=bytes;cachedType=r.headers.get('Content-Type')||'audio/wav';}clearTimeout(timer);if(!valid())return;
-        if(ctx){
+        if(ctx&&!mediaOnly){
           try{
             await Promise.race([ctx.resume(),new Promise(resolve=>setTimeout(resolve,1000))]);if(ctx.state!=='running')throw Error('Audio blocked');
             const decoded=await ctx.decodeAudioData(bytes.slice(0));if(!valid())return;
@@ -67,6 +71,7 @@
     }
     function device(){
     deviceTried=true;
+    if(mediaOnly){error();return;}
     const next=()=>{if(fallback||completed||!valid())return;if(serverTried)error();else wav();};
     if(!('speechSynthesis' in window&&'SpeechSynthesisUtterance' in window)){next();return;}
     try{
