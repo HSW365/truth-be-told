@@ -86,9 +86,17 @@ async function askHost(message, history, mode) {
   if (d.quota) showQuota(d.quota);
   if (d.offline && d.relay) {
     try {
-      const r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({model: 'openai', messages: d.relay.messages, max_tokens: d.relay.max_tokens, referrer: 'truthbetold', private: true})});
-      const j = await r.json();
-      const text = j?.choices?.[0]?.message?.content;
+      // The free AI gives each phone one reply every 45 seconds, so wait out the gap instead of failing.
+      const freeAsk = async () => {
+        const last = +localStorage.getItem('tbtFreeAt') || 0, gap = 46000 - (Date.now() - last);
+        if (gap > 0) { window.dispatchEvent(new CustomEvent('tbt-waiting', {detail: {ms: gap}})); await new Promise(r => setTimeout(r, gap)); }
+        localStorage.setItem('tbtFreeAt', String(Date.now()));
+        const r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({model: 'openai', messages: d.relay.messages, max_tokens: d.relay.max_tokens, referrer: 'truthbetold', private: true})});
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        return {r, text: j?.choices?.[0]?.message?.content};
+      };
+      let {r, text} = await freeAsk();
+      if (!(r.ok && text && text.trim()) && (r.status === 429 || r.status === 402)) { localStorage.setItem('tbtFreeAt', String(Date.now())); ({r, text} = await freeAsk()); }
       if (r.ok && text && text.trim()) {
         const f = await api('/api/chat/relayed', {token: d.relay.token, answer: text});
         if (f.quota) showQuota(f.quota);

@@ -167,6 +167,19 @@ async function askFree(messages, maxTokens) {
     return c.choices[0]?.message?.content?.trim() || '';
   } catch (e) { console.error('Pollinations unavailable',e?.status || e?.name); return ''; }
 }
+// Groq's free tier (free API key, no card): fast, natural answers for everyone. Add GROQ_API_KEY on Render to turn it on.
+async function askGroq(messages, maxTokens) {
+  const key = process.env.GROQ_API_KEY; if (!key) return '';
+  for (const model of [process.env.GROQ_MODEL || 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant']) {
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + key}, signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({model, messages, max_tokens: maxTokens, temperature: .75})});
+      if (!r.ok) { console.warn('Groq status', r.status, model); continue; }
+      const d = await r.json(); const t = String(d?.choices?.[0]?.message?.content || '').trim(); if (t) return t;
+    } catch (e) { console.warn('Groq unavailable', e?.name); }
+  }
+  return '';
+}
 // Free AI with no key or account: Pollinations' public text endpoint (OpenAI-compatible).
 async function askOpen(messages, maxTokens) {
   try {
@@ -230,7 +243,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'irun-owner-voice-v7',aiConfigured:!!(process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
+app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'irun-owner-voice-v7',aiConfigured:!!(process.env.GROQ_API_KEY||process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -357,14 +370,15 @@ app.post('/api/chat', async (req, res) => {
     const maxTokens=callMode?450:1000;
     let answer='';
     // Prefer the existing iRUN gateway and keep the free backup.
-    answer=await askIRun(messages,maxTokens);
+    answer=await askGroq(messages,maxTokens);
+    if(!clean(answer)) answer=await askIRun(messages,maxTokens);
     if(!clean(answer)) answer=await askFree(messages,maxTokens);
     if(!clean(answer)) answer=await askOpen(messages,maxTokens);
     if(!clean(answer)){
       lastAiFailure=new Date().toISOString();
       // The original question has not been deducted; offline help is never charged.
       // The visitor's browser can reach the free AI itself; it sends the answer back to /api/chat/relayed for the same checks.
-      const token = sign({email:user.email, call:callMode, exp:Date.now()+90e3, r:crypto.randomBytes(8).toString('hex')});
+      const token = sign({email:user.email, call:callMode, exp:Date.now()+180e3, r:crypto.randomBytes(8).toString('hex')});
       return res.json({answer:scriptureFallback(question),offline:true,quota:q,relay:{messages,max_tokens:maxTokens,token}});
     }
     lastAiSuccess=new Date().toISOString();
