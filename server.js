@@ -70,8 +70,26 @@ function startSession(req, res, data) {
 function userFrom(req) { return unsign(req.cookies.ttb_session); }
 const quotaOn = u => !!u && !u.owner && (PLANS_LIVE || !!u.pv);
 const view = u => ({authenticated: true, email: u.email, owner: !!u.owner, subscribed: !!u.owner, plansOn: PLANS_LIVE || !!u.pv});
+// When the hosted credit service is paused or down, count questions here instead, on the free plan's limits,
+// so visitors can still ask. Owner stays unlimited.
+const FREE_DAY = 3, FREE_MONTH = 30;
+let quotaDownUntil = 0;
+const localUse = new Map();
+function localQuota(a, body) {
+  const email = String(body?.email || ''); const day = new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'}); const month = day.slice(0, 7);
+  let u = localUse.get(email); if (!u || u.month !== month) u = {month, day, d: 0, m: 0}; if (u.day !== day) { u.day = day; u.d = 0; }
+  const st = () => ({plan: 'free', dailyCap: FREE_DAY, monthlyCap: FREE_MONTH, usedToday: u.d, usedMonth: u.m, leftToday: Math.max(0, Math.min(FREE_DAY - u.d, FREE_MONTH - u.m)), credits: 0, local: true});
+  if (a === 'consume') { if (st().leftToday <= 0) return {...st(), ok: false, reason: u.m >= FREE_MONTH ? 'month' : 'day'}; u.d++; u.m++; localUse.set(email, u); return {...st(), ok: true}; }
+  if (a === 'status') { localUse.set(email, u); return st(); }
+  throw new Error('quota service unavailable');
+}
 async function quota(a, body) {
-  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 12000);
+  if (Date.now() < quotaDownUntil) return localQuota(a, body);
+  try { return await remoteQuota(a, body); }
+  catch (e) { if (a === 'status' || a === 'consume') { quotaDownUntil = Date.now() + 10 * 6e4; console.warn('quota service down, counting locally'); return localQuota(a, body); } throw e; }
+}
+async function remoteQuota(a, body) {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000);
   try {
     const r = await fetch(QUOTA_API, {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: ctl.signal, body: JSON.stringify({secret: QUOTA_SECRET, a, day: new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'}), ...body})});
     const d = await r.json().catch(() => ({}));
@@ -149,22 +167,33 @@ async function askFree(messages, maxTokens) {
     return c.choices[0]?.message?.content?.trim() || '';
   } catch (e) { console.error('Pollinations unavailable',e?.status || e?.name); return ''; }
 }
+// Free AI with no key or account: Pollinations' public text endpoint (OpenAI-compatible).
+async function askOpen(messages, maxTokens) {
+  try {
+    const r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: AbortSignal.timeout(25000),
+      body: JSON.stringify({model: 'openai', messages, max_tokens: maxTokens, referrer: 'truthbetold', private: true})});
+    if (!r.ok) { console.warn('free AI status', r.status); return ''; }
+    const d = await r.json().catch(() => null);
+    return String(d?.choices?.[0]?.message?.content || '').trim();
+  } catch (e) { console.warn('free AI unavailable', e?.name); return ''; }
+}
+let gatewayDownUntil = 0;
 const IRUN_GATEWAY = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-ai';
 let lastAiSuccess = null, lastAiFailure = null;
 const inFlight = new Set();
 function canAsk(status) { return status && (status.plan === 'unlimited' || Number(status.leftToday) > 0 || Number(status.credits) > 0); }
 async function askIRun(messages, maxTokens) {
-  if (!QUOTA_SECRET) return '';
+  if (!QUOTA_SECRET || Date.now() < gatewayDownUntil) return '';
   try {
     const r = await fetch(IRUN_GATEWAY, {
       method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+QUOTA_SECRET},
       body:JSON.stringify({system:messages[0].content,messages:messages.slice(1),max_tokens:maxTokens}),
-      signal:AbortSignal.timeout(20500)
+      signal:AbortSignal.timeout(8000)
     });
-    if (!r.ok) { console.warn('iRUN Truth Be Told gateway status',r.status); return ''; }
+    if (!r.ok) { gatewayDownUntil = Date.now() + 15 * 6e4; console.warn('iRUN Truth Be Told gateway status',r.status); return ''; }
     const d = await r.json();
     return typeof d.answer === 'string' ? d.answer.trim() : '';
-  } catch(e) { console.warn('iRUN Truth Be Told gateway unavailable',e?.name); return ''; }
+  } catch(e) { gatewayDownUntil = Date.now() + 15 * 6e4; console.warn('iRUN Truth Be Told gateway unavailable',e?.name); return ''; }
 }
 function scriptureFallback(question) {
   const q=question.toLowerCase();
@@ -330,10 +359,13 @@ app.post('/api/chat', async (req, res) => {
     // Prefer the existing iRUN gateway and keep the free backup.
     answer=await askIRun(messages,maxTokens);
     if(!clean(answer)) answer=await askFree(messages,maxTokens);
+    if(!clean(answer)) answer=await askOpen(messages,maxTokens);
     if(!clean(answer)){
       lastAiFailure=new Date().toISOString();
       // The original question has not been deducted; offline help is never charged.
-      return res.json({answer:scriptureFallback(question),offline:true,quota:q});
+      // The visitor's browser can reach the free AI itself; it sends the answer back to /api/chat/relayed for the same checks.
+      const token = sign({email:user.email, call:callMode, exp:Date.now()+90e3, r:crypto.randomBytes(8).toString('hex')});
+      return res.json({answer:scriptureFallback(question),offline:true,quota:q,relay:{messages,max_tokens:maxTokens,token}});
     }
     lastAiSuccess=new Date().toISOString();
     if(gated){
@@ -343,6 +375,19 @@ app.post('/api/chat', async (req, res) => {
     }
     return res.json({answer:finish(checkScripture(clean(answer),__dirname),callMode),quota:q});
   } finally { inFlight.delete(requestKey); }
+});
+
+const usedRelays = new Map();
+app.post('/api/chat/relayed', async (req, res) => {
+  const user = userFrom(req); const t = unsign(req.body?.token);
+  if (!user || !t || t.email !== user.email || usedRelays.has(t.r)) return res.status(400).json({error: 'Ask again.'});
+  usedRelays.set(t.r, t.exp); for (const [k, exp] of usedRelays) if (exp < Date.now()) usedRelays.delete(k);
+  const raw = clean(String(req.body?.answer || '').slice(0, 6000));
+  if (!raw) return res.status(400).json({error: 'Ask again.'});
+  let q = null;
+  if (quotaOn(user)) { q = await quota('consume', {email: user.email}).catch(() => null); if (q && q.ok === false) return res.status(402).json({error: "You've used today's questions. Pick a plan to keep talking.", upgrade: true, quota: q}); }
+  lastAiSuccess = new Date().toISOString();
+  res.json({answer: finish(checkScripture(raw, __dirname), !!t.call), quota: q});
 });
 
 // A counted question whose answer the browser could not get back is given back as one extra question.
@@ -360,16 +405,16 @@ app.post('/api/refund', async (req, res) => {
 app.post('/api/transcribe', express.raw({type:'application/octet-stream',limit:'2mb'}), async (req,res)=>{
   const user=userFrom(req);
   if(!user)return res.status(401).json({error:'Sign in to continue.'});
-  if(!QUOTA_SECRET)return res.status(503).json({error:'Voice input is temporarily unavailable.'});
+  if(!QUOTA_SECRET||Date.now()<gatewayDownUntil)return res.status(503).json({error:'Voice input is temporarily unavailable.',native:true});
   if(limited('mic:'+user.email,15))return res.status(429).json({error:'Too many recordings. Try again in a minute.'});
   const mime=String(req.get('X-Audio-Type')||'').split(';')[0].toLowerCase();
   if(!['audio/webm','audio/mp4','video/mp4','audio/ogg','audio/wav','audio/mpeg','audio/x-m4a'].includes(mime)||!Buffer.isBuffer(req.body)||req.body.length<100)return res.status(400).json({error:'No microphone audio was recorded. Try again.'});
   try{
     const r=await fetch(IRUN_GATEWAY,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+QUOTA_SECRET},body:JSON.stringify({action:'transcribe',mime,audio:req.body.toString('base64')}),signal:AbortSignal.timeout(22000)});
     const d=await r.json();
-    if(!r.ok)return res.status(502).json({error:'Could not hear that recording. Please try again.'});
+    if(!r.ok){if(r.status>=500)gatewayDownUntil=Date.now()+15*6e4;return res.status(502).json({error:'Could not hear that recording. Please try again.'});}
     return res.json({text:String(d.text||'').trim()});
-  }catch(e){return res.status(503).json({error:'Voice input temporarily unavailable. Please try again.'});}
+  }catch(e){gatewayDownUntil=Date.now()+15*6e4;return res.status(503).json({error:'Voice input temporarily unavailable. Please try again.',native:true});}
 });
 // Local speech synthesis: no third-party voice API or per-character fee.
 let localVoiceQueue=Promise.resolve();

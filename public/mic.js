@@ -1,7 +1,7 @@
 /* iRUN microphone input: explicit recording with server transcription, no browser dictation dependency. */
 (function(){
-  let preferNative=false, activeGeneration=0;
   const nativeAvailable=()=>!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+  let preferNative=nativeAvailable(), activeGeneration=0;
   function supported(){return !preferNative&&!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder);}
   function record({onReady,onProcessing,onText,onError,onEmpty,automatic=false}){
     let stream=null, recorder=null, chunks=[], stopped=false, cancelled=false, timer=null, analyser=null, ac=null, raf=0, began=0,lastVoice=0, heard=false;

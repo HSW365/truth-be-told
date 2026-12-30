@@ -84,6 +84,18 @@ async function askHost(message, history, mode) {
   try { d = await api('/api/chat', {message, history, mode}); }
   catch (err) { if (err.status === 402) { if (err.data?.quota) showQuota(err.data.quota); openPlans(err.message); } throw err; }
   if (d.quota) showQuota(d.quota);
+  if (d.offline && d.relay) {
+    try {
+      const r = await fetch('https://text.pollinations.ai/openai', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({model: 'openai', messages: d.relay.messages, max_tokens: d.relay.max_tokens, referrer: 'truthbetold', private: true})});
+      const j = await r.json();
+      const text = j?.choices?.[0]?.message?.content;
+      if (r.ok && text && text.trim()) {
+        const f = await api('/api/chat/relayed', {token: d.relay.token, answer: text});
+        if (f.quota) showQuota(f.quota);
+        if (f.answer) return f.answer;
+      }
+    } catch (err) { if (err.status === 402) { if (err.data?.quota) showQuota(err.data.quota); openPlans(err.message); throw err; } }
+  }
   if (d.answer && d.answer.trim()) return d.answer;
 
   throw new Error('I could not answer just now. Please ask again in a moment.');
