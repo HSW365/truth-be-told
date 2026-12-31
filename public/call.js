@@ -137,7 +137,10 @@
       if(rec!==recognition)return;
       if(e.error==='no-speech')return;
       const message=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Your microphone is blocked. Allow it, or type your comment.':'Microphone unavailable. Type your comment instead.';
-      rec=null;autoRecognition=false;window.TBTRecorder?.reset();setHandsFree(false);setState('idle','Ready');capEl.textContent=message+' Tap mic again to retry.';
+      rec=null;autoRecognition=false;window.TBTRecorder?.reset();
+      // Dictation is off on this phone: record instead, right away.
+      if(window.TBTRecorder?.supported()){setState('idle','Ready');startTalk(automatic);return;}
+      setHandsFree(false);setState('idle','Ready');capEl.textContent=message+' Tap mic again to retry.';
     };
     recognition.onend=()=>{
       if(rec!==recognition)return;

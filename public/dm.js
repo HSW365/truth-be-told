@@ -51,23 +51,51 @@
   if (msgs.some(m => m.role === 'user')) sugs.style.display = 'none';
   save();
 
+  // Owner: PIN only, no message limit. A phone already signed in as owner on any page is signed in here too.
+  let pinning = false;
+  function pinMode(on) {
+    pinning = on; $('#email').hidden = on; $('#email').required = !on; $('#pin').hidden = !on; $('#pin').required = on;
+    $('#whoTitle').textContent = on ? 'Owner login' : 'Start your DM with Jesus';
+    $('#whoText').textContent = on ? 'Enter your private owner PIN.' : 'Enter your email so your conversation and free messages stay with you.';
+    $('#whoGo').textContent = on ? 'Enter' : 'Start messaging'; $('#whoPin').textContent = on ? 'Use email instead' : 'Owner login'; $('#whoErr').textContent = '';
+    setTimeout(() => $(on ? '#pin' : '#email').focus(), 60);
+  }
+  $('#whoPin').onclick = () => pinMode(!pinning);
+  function ownerLook() { if (session?.owner) $('#quota').innerHTML = '<img src="/hsw365media-logo.jpg" alt="">Owner · unlimited messages'; }
+  async function savedOwner() {
+    let t = null; try { t = localStorage.getItem('hsw_owner'); } catch (e) {}
+    if (!t) return false;
+    try { session = await api('/api/session/owner', {token: t}); ownerLook(); return true; } catch (e) { return false; }
+  }
+  async function ownerLogin() { session = null; const p = askWho(); pinMode(true); await p; }
+  document.addEventListener('click', e => { if (e.target.closest('[data-owner]')) { e.preventDefault(); ownerLogin(); } });
+
   async function ensureSession() {
     if (session) return true;
     try { session = await api('/api/session', null, 'GET'); return true; } catch (e) {}
-    const dlg = $('#who'); dlg.showModal(); setTimeout(() => $('#email').focus(), 60);
+    if (await savedOwner()) return true;
+    const dlg = $('#who'); pinMode(false); dlg.showModal(); setTimeout(() => $('#email').focus(), 60);
+    return askWho(dlg);
+  }
+  function askWho(dlg = $('#who')) {
+    if (!dlg.open) dlg.showModal();
     return new Promise(res => {
       $('#whoForm').onsubmit = async ev => {
         ev.preventDefault(); $('#whoErr').textContent = '';
-        try { session = await api('/api/session', {email: $('#email').value}); dlg.close(); res(true); }
+        try {
+          if (pinning) { session = await api('/api/owner/login', {pin: $('#pin').value.trim()}); try { if (session.token) localStorage.setItem('hsw_owner', session.token); } catch (e) {} $('#pin').value = ''; ownerLook(); }
+          else session = await api('/api/session', {email: $('#email').value});
+          dlg.close(); res(true);
+        }
         catch (e) { $('#whoErr').textContent = e.message; }
       };
       dlg.oncancel = () => res(false);
     });
   }
   function showQuota(q) {
-    if (!q || q.dailyCap == null) return;
+    if (!q || q.dailyCap == null || session?.owner) return;
     const left = Math.max(0, q.leftToday || 0);
-    $('#quota').innerHTML = `<img src="/hsw365media-logo.jpg" alt="">${left} free message${left === 1 ? '' : 's'} left today · <a href="/#plans" style="color:#7ab8ff">Plans from $8</a>`;
+    $('#quota').innerHTML = `<img src="/hsw365media-logo.jpg" alt="">${left} free message${left === 1 ? '' : 's'} left today · <a href="/#plans" style="color:#7ab8ff">Plans from $8</a> · <a href="#" data-owner style="color:#7ab8ff">Owner</a>`;
   }
   // When the server can't reach the free AI, this phone asks it directly (one reply every ~45 seconds per phone).
   async function relay(r) {
@@ -108,13 +136,14 @@
         if (i) { typing(true); await new Promise(ok => setTimeout(ok, Math.min(2200, 500 + ps[i].length * 12))); typing(false); }
         const m = {role: 'assistant', content: ps[i]}; msgs.push(m); save(); add(m);
       }
+      busy = false; // they can text again while he is still talking
       if (speakOn) {
         await speakText(ps.join(' '));
-        if (lastWasVoice && SR) setTimeout(() => { if (!busy && !rec) startMic(true); }, 350);
+        if (lastWasVoice) setTimeout(() => { if (!busy && !rec) startMic(true); }, 350);
       }
     } catch (e) {
       typing(false);
-      if (e.status === 402) note(`You've used today's free messages. <a href="/#plans">Pick a plan</a> to keep talking, or come back tomorrow.`);
+      if (e.status === 402) note(`You've used today's free messages. <a href="/#plans">Pick a plan</a> to keep talking, or come back tomorrow. <a href="#" data-owner>Owner login</a>`);
       else if (e.status === 401) { session = null; note('Please start your DM again.'); }
       else note("He couldn't answer just now. Send it again in a moment.");
     } finally { busy = false; }
@@ -144,13 +173,18 @@
   function speakText(text, btn) {
     return new Promise(done => {
       const label = btn && btn.querySelector('span:last-child');
-      const end = () => { if (btn) { btn.classList.remove('playing'); label.textContent = 'Hear him'; } setStatus('Active now'); done(); };
+      let started = false, over = false, guard = null;
+      const end = () => { if (over) return; over = true; clearTimeout(guard); if (btn) { btn.classList.remove('playing'); label.textContent = 'Hear him'; } setStatus('Active now'); done(); };
       if (synth && (voice || pickVoice())) {
         synth.cancel();
         const u = new SpeechSynthesisUtterance(String(text).replace(/\([^)]*\d+:\d+[^)]*\)/g, ''));
         u.voice = voice || pickVoice(); u.lang = u.voice.lang; u.rate = 0.96; u.pitch = 0.88;
-        u.onstart = () => { if (btn) { btn.classList.add('playing'); label.textContent = 'Playing'; } setStatus('speaking…'); };
-        u.onend = end; u.onerror = () => { end(); };
+        u.onstart = () => { started = true; clearTimeout(guard); guard = setTimeout(end, Math.max(20000, text.length * 130)); if (btn) { btn.classList.add('playing'); label.textContent = 'Playing'; } setStatus('speaking…'); };
+        u.onend = end;
+        // Some phones never start (or refuse) their own voice: play his voice from the server instead.
+        const backup = () => { if (over || started) return; started = true; u.onstart = u.onend = u.onerror = null; synth.cancel(); serverVoice(text, btn).then(end, end); };
+        u.onerror = e => { if (e.error === 'canceled' || e.error === 'interrupted' || started) end(); else backup(); };
+        guard = setTimeout(backup, 3000);
         synth.speak(u); return;
       }
       serverVoice(text, btn).then(end, end);
@@ -165,19 +199,21 @@
   }
   async function serverVoice(text, btn) {
     if (!await ensureSession()) return;
+    const label = btn && btn.querySelector('span:last-child'), say = t => { if (label) label.textContent = t; };
     thread.querySelectorAll('.vn.playing').forEach(x => x.classList.remove('playing'));
-    if (audio && !audio.paused && audio._btn === btn) { audio.pause(); return; }
+    if (btn && audio && !audio.paused && audio._btn === btn) { audio.pause(); return; }
     audio = audio || new Audio(); audio.playsInline = true; audio._btn = btn;
-    audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; audio.play().catch(() => {});
-    btn.querySelector('span:last-child').textContent = 'Loading…';
+    say('Loading…');
+    const get = basic => fetch('/api/speak', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text, language: navigator.language || 'en', basic})});
     try {
-      const r = await fetch('/api/speak', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text, language: navigator.language || 'en'})});
+      let r = await get(false); if (!r.ok) r = await get(true);
       if (!r.ok) throw new Error('voice');
-      audio.src = URL.createObjectURL(await r.blob());
-      btn.classList.add('playing'); btn.querySelector('span:last-child').textContent = 'Playing';
-      audio.onended = audio.onpause = () => { btn.classList.remove('playing'); btn.querySelector('span:last-child').textContent = 'Hear him'; };
-      await audio.play();
-    } catch (e) { btn.classList.remove('playing'); btn.querySelector('span:last-child').textContent = 'Turn your volume up and tap again'; }
+      const url = URL.createObjectURL(await r.blob()); audio.src = url;
+      if (btn) btn.classList.add('playing'); say('Playing'); setStatus('speaking…');
+      await new Promise((ok, no) => { audio.onended = audio.onpause = ok; audio.onerror = no; audio.play().catch(no); });
+      URL.revokeObjectURL(url); say('Hear him');
+    } catch (e) { say('Turn your volume up and tap again'); }
+    if (btn) btn.classList.remove('playing'); setStatus('Active now');
   }
 
   // Voice message in: the phone's own dictation, then it sends.
@@ -185,14 +221,30 @@
   const mic = $('#mic'); let rec = null;
   mic.onclick = () => { unlock(); if (synth) synth.cancel(); if (rec) { lastWasVoice = false; rec.stop(); return; } startMic(false); };
   function startMic(auto) {
-    if (!SR) { note('Your browser can’t take voice here. Type your message, or open this page in Safari or Chrome.'); return; }
     if (rec) return;
+    if (!SR || noDictation) { recordMic(auto); return; }
     rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = false;
     let heard = ''; mic.classList.add('rec'); box.placeholder = 'Listening…';
     rec.onresult = e => { heard = Array.from(e.results).map(x => x[0].transcript).join(' ').trim(); box.value = heard; resize(); };
-    rec.onerror = e => { if (!auto && (e.error === 'not-allowed' || e.error === 'service-not-allowed')) note('Allow the microphone to talk to him, or type instead.'); };
-    rec.onend = () => { mic.classList.remove('rec'); box.placeholder = 'Message...'; rec = null; if (heard) { lastWasVoice = true; send(heard); } else if (auto) { lastWasVoice = false; } };
+    let failed = false;
+    rec.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') failed = true; };
+    rec.onend = () => { mic.classList.remove('rec'); box.placeholder = 'Message...'; rec = null; if (failed && !heard) { noDictation = true; recordMic(auto); return; } if (heard) { lastWasVoice = true; send(heard); } else if (auto) { lastWasVoice = false; } };
     try { rec.start(); } catch (e) { rec = null; mic.classList.remove('rec'); box.placeholder = 'Message...'; }
+  }
+
+  // Dictation is missing or off on this phone: record the voice note and have the server write it down.
+  let noDictation = false;
+  async function recordMic(auto) {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !window.TBTRecorder) { note('Your browser can’t take voice here. Type your message, or open this page in Safari or Chrome.'); return; }
+    if (!await ensureSession()) return;
+    if (rec) return;
+    const done = () => { rec = null; mic.classList.remove('rec'); box.placeholder = 'Message...'; };
+    rec = window.TBTRecorder.record({automatic: true,
+      onReady: () => { mic.classList.add('rec'); box.placeholder = 'Listening…'; },
+      onProcessing: () => { mic.classList.remove('rec'); box.placeholder = 'One moment…'; },
+      onText: t => { done(); lastWasVoice = true; send(t); },
+      onEmpty: () => { done(); lastWasVoice = false; },
+      onError: e => { done(); lastWasVoice = false; if (!auto) note(e?.name === 'NotAllowedError' ? 'Allow the microphone to talk to him, or type instead.' : 'I couldn’t hear that. Tap the mic and try again, or type it.'); }});
   }
 
   function resize() { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 120) + 'px'; form.classList.toggle('has', !!box.value.trim()); }
@@ -204,6 +256,6 @@
   const drawSpk = () => { spk.setAttribute('aria-pressed', String(speakOn)); spk.style.opacity = speakOn ? '1' : '.45'; spk.title = speakOn ? 'His voice is on' : 'His voice is off'; };
   if (spk) { drawSpk(); spk.onclick = () => { unlock(); speakOn = !speakOn; localStorage.setItem('tbtDMVoice', speakOn ? 'on' : 'off'); if (!speakOn && synth) synth.cancel(); drawSpk(); }; }
   sugs.querySelectorAll('button').forEach(b => { b.onclick = () => send(b.textContent); });
-  api('/api/session', null, 'GET').then(s => { session = s; }).catch(() => {});
+  api('/api/session', null, 'GET').then(async s => { session = s; if (!s.owner) await savedOwner(); ownerLook(); }).catch(() => savedOwner());
   scroll();
 })();

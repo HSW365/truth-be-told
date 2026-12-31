@@ -32,17 +32,18 @@
   function play(text,cb={}){
     const directReplay=ios&&text===lastText&&navigator.userActivation?.isActive===true;lastText=text;
     stop();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}prime();const id=generation,valid=()=>id===generation;
-    let serverTried=false,started=false,completed=false,fallback=false,deviceTried=false;
+    let started=false,completed=false,fallback=false,deviceTried=false,basicTried=false;
     const begin=(duration,mode)=>{if(!valid()||completed||started)return;started=true;cb.start?.(duration,mode);};
     const done=()=>{if(!valid()||completed)return;if(!started){error();return;}completed=true;clearTimeout(timer);cancelAnimationFrame(raf);utterance=null;source=null;media=null;cb.end?.();};
     const error=()=>{if(!valid()||completed)return;completed=true;clearTimeout(timer);cancelAnimationFrame(raf);cb.error?.();};
-    async function wav(){
-      if(!valid()||fallback||completed)return;serverTried=true;fallback=true;clearTimeout(timer);
+    // basic: the server's plain built-in voice, only for a phone that cannot speak by itself.
+    async function wav(basic=false){
+      if(!valid()||fallback||completed)return;if(basic)basicTried=true;fallback=true;clearTimeout(timer);
       if(utterance){utterance.onend=null;utterance.onerror=null;utterance.onstart=null;utterance.onboundary=null;try{speechSynthesis.cancel();}catch{}utterance=null;}
       try{
         controller=new AbortController();timer=setTimeout(()=>controller?.abort(),14500);
         let bytes=cachedText===text?cachedBytes:null;
-        if(!bytes){const r=await fetch('/api/speak',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:navigator.language||'en'}),signal:controller.signal});
+        if(!bytes){const r=await fetch('/api/speak',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:navigator.language||'en',basic}),signal:controller.signal});
         if(!r.ok)throw Error('Voice server returned '+r.status);bytes=await r.arrayBuffer();if(!valid())return;cachedText=text;cachedBytes=bytes;cachedType=r.headers.get('Content-Type')||'audio/wav';}clearTimeout(timer);if(!valid())return;
         if(ctx&&!mediaOnly){
           try{
@@ -70,12 +71,12 @@
           audio.onended=audio.onerror=audio.onplaying=null;audio.pause();media=null;URL.revokeObjectURL(url);throw e;}
       }catch(e){if(!valid()||completed)return;
         clearTimeout(timer);
-        if(!deviceTried&&!started){fallback=false;device();}else error();}
+        if(!deviceTried&&!started){fallback=false;device();}else if(!basicTried&&!started){fallback=false;wav(true);}else error();}
     }
     function device(){
     deviceTried=true;
-    if(mediaOnly){error();return;}
-    const next=()=>{if(fallback||completed||!valid())return;if(serverTried)error();else wav();};
+    const next=()=>{if(fallback||completed||!valid())return;if(basicTried)error();else wav(true);};
+    if(mediaOnly){next();return;}
     if(!('speechSynthesis' in window&&'SpeechSynthesisUtterance' in window)){next();return;}
     try{
       // Speak sentence by sentence: iPhone and Chrome both cut very long single utterances short.

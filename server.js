@@ -2,7 +2,6 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import OpenAI from 'openai';
-import {EdgeTTS} from 'edge-tts-universal';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import {checkScripture} from './scripture.js';
@@ -12,7 +11,7 @@ const app = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'hsw365media@gmail.com').toLowerCase();
-const OWNER_PIN_API = 'https://hsw365-chat.onrender.com/owner';
+const OWNER_PIN_API = process.env.OWNER_PIN_API || 'https://hsw365-chat.onrender.com/owner';
 const QUOTA_API = process.env.QUOTA_API || 'https://hsw365-chat.onrender.com/members'; // memberships and question counts, on the free HSW365 helper
 const HSW_KEY = process.env.HSW_KEY || ''; // key for the helper above and for CallTwin's AI
 const QUOTA_SECRET = process.env.QUOTA_SECRET || '';
@@ -27,7 +26,6 @@ const PLANS = [
   {id:'unlimited',name:'Unlimited',price:99,period:'/month',daily:null,monthly:null,perks:['Unlimited questions','Live voice and chat'],best:true}
 ];
 const PACKS = [];
-const TTS_VOICE = process.env.TTS_VOICE || 'en-US-AndrewMultilingualNeural';
 
 app.use(helmet({contentSecurityPolicy: false, crossOriginEmbedderPolicy: false}));
 app.set('trust proxy', 1);
@@ -193,16 +191,12 @@ async function askOpen(messages, maxTokens) {
     return String(d?.choices?.[0]?.message?.content || '').trim();
   } catch (e) { console.warn('free AI unavailable', e?.name); return ''; }
 }
-let gatewayDownUntil = 0;
-// At startup, check once whether the iRun gateway answers, so a paused gateway never slows the first reply or voice.
-setTimeout(() => { fetch(IRUN_GATEWAY_URL, {method: 'OPTIONS', signal: AbortSignal.timeout(4000)}).then(r => { if (!r.ok && r.status >= 500) gatewayDownUntil = Date.now() + 15 * 6e4; }).catch(() => { gatewayDownUntil = Date.now() + 15 * 6e4; }); }, 500);
-const IRUN_GATEWAY_URL = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-ai';
-const IRUN_GATEWAY = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-ai';
 let lastAiSuccess = null, lastAiFailure = null;
 const inFlight = new Set();
 function canAsk(status) { return status && (status.plan === 'unlimited' || Number(status.leftToday) > 0 || Number(status.credits) > 0); }
 // CallTwin's AI, shared with the other HSW365 apps.
 const HSW_AI = process.env.HSW_AI || 'https://calltwin.onrender.com/api/relay/ai';
+const HSW_RELAY = HSW_AI.replace(/\/ai$/, ''); // same place, for hearing (/stt) and speaking (/tts)
 async function askHSW(messages, maxTokens, quick) {
   if (!HSW_KEY) return '';
   try {
@@ -212,19 +206,6 @@ async function askHSW(messages, maxTokens, quick) {
     if (!r.ok) { console.warn('HSW365 AI status', r.status); return ''; }
     const d = await r.json(); return typeof d.text === 'string' ? d.text.trim() : '';
   } catch (e) { console.warn('HSW365 AI unavailable', e?.name); return ''; }
-}
-async function askIRun(messages, maxTokens) {
-  if (!QUOTA_SECRET || Date.now() < gatewayDownUntil) return '';
-  try {
-    const r = await fetch(IRUN_GATEWAY, {
-      method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+QUOTA_SECRET},
-      body:JSON.stringify({system:messages[0].content,messages:messages.slice(1),max_tokens:maxTokens}),
-      signal:AbortSignal.timeout(8000)
-    });
-    if (!r.ok) { gatewayDownUntil = Date.now() + 15 * 6e4; console.warn('iRUN Truth Be Told gateway status',r.status); return ''; }
-    const d = await r.json();
-    return typeof d.answer === 'string' ? d.answer.trim() : '';
-  } catch(e) { gatewayDownUntil = Date.now() + 15 * 6e4; console.warn('iRUN Truth Be Told gateway unavailable',e?.name); return ''; }
 }
 function scriptureFallback(question) {
   const q=question.toLowerCase();
@@ -261,7 +242,7 @@ function clean(text) {
 // Public, non-sensitive readiness check for the static entry page.
 app.get('/api/ready', (_, res) => res.set({'Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).json({ready:true}));
 
-app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'irun-owner-voice-v7',aiConfigured:!!(process.env.GROQ_API_KEY||process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
+app.get('/api/health', (_, res) => res.set('Cache-Control','no-store').json({ok:true,app:'Truth Be Told',revision:'voice-v8',aiConfigured:!!(HSW_KEY||process.env.GROQ_API_KEY||process.env.POLLINATIONS_API_KEY||process.env.POLLINATIONS_TOKEN||(process.env.USE_PAID_AI==='1'&&process.env.OPENAI_API_KEY)),gatewayConfigured:!!QUOTA_SECRET,lastAiSuccess,lastAiFailure,offlineGuide:true,voice:true,paidAI:process.env.USE_PAID_AI==='1'}));
 
 app.get('/api/session', (req, res) => { const u = userFrom(req); if (!u) return res.status(401).json({authenticated: false}); res.json(view(u)); });
 app.post('/api/session', (req, res) => {
@@ -388,10 +369,10 @@ app.post('/api/chat', async (req, res) => {
     const messages = [{role:'system',content:CHARACTER+INTELLIGENCE+(callMode?CALL_STYLE:dmMode?DM_STYLE:CHAT_STYLE)},...hist,{role:'user',content:question}];
     const maxTokens=callMode?450:dmMode?350:1000;
     let answer='';
-    // Prefer the existing iRUN gateway and keep the free backup.
     answer=await askGroq(messages,maxTokens);
     if(!clean(answer)) answer=await askHSW(messages,maxTokens,callMode);
-    if(!clean(answer)) answer=await askIRun(messages,maxTokens);
+    // A busy minute or a sleeping server clears fast: one more try before the backups.
+    if(!clean(answer)&&HSW_KEY){await new Promise(r=>setTimeout(r,2500));answer=await askHSW(messages,maxTokens,callMode);}
     if(!clean(answer)) answer=await askFree(messages,maxTokens);
     if(!clean(answer)) answer=await askOpen(messages,maxTokens);
     if(!clean(answer)){
@@ -435,32 +416,35 @@ app.post('/api/refund', async (req, res) => {
   catch (e) { res.status(502).json({error: 'Try again.'}); }
 });
 
-// Microphone recordings are forwarded to the authenticated iRUN AI gateway only.
+// Microphone recordings are turned into words by the HSW365 speech service and never stored.
+const MIC_TYPES=['audio/webm','audio/mp4','video/mp4','audio/ogg','audio/wav','audio/mpeg','audio/x-m4a'];
+async function hearAudio(buf,mime){
+  const r=await fetch(HSW_RELAY+'/stt',{method:'POST',headers:{'Content-Type':'application/octet-stream','x-audio-type':mime,'x-relay-token':HSW_KEY},body:buf,signal:AbortSignal.timeout(22000)});
+  if(!r.ok)throw Error('status '+r.status);
+  return String((await r.json()).text||'').trim();
+}
 app.post('/api/transcribe', express.raw({type:'application/octet-stream',limit:'2mb'}), async (req,res)=>{
   const user=userFrom(req);
   if(!user)return res.status(401).json({error:'Sign in to continue.'});
-  if(!QUOTA_SECRET||Date.now()<gatewayDownUntil)return res.status(503).json({error:'Voice input is temporarily unavailable.',native:true});
+  if(!HSW_KEY)return res.status(503).json({error:'Voice input is temporarily unavailable.',native:true});
   if(limited('mic:'+user.email,15))return res.status(429).json({error:'Too many recordings. Try again in a minute.'});
   const mime=String(req.get('X-Audio-Type')||'').split(';')[0].toLowerCase();
-  if(!['audio/webm','audio/mp4','video/mp4','audio/ogg','audio/wav','audio/mpeg','audio/x-m4a'].includes(mime)||!Buffer.isBuffer(req.body)||req.body.length<100)return res.status(400).json({error:'No microphone audio was recorded. Try again.'});
-  try{
-    const r=await fetch(IRUN_GATEWAY,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+QUOTA_SECRET},body:JSON.stringify({action:'transcribe',mime,audio:req.body.toString('base64')}),signal:AbortSignal.timeout(22000)});
-    const d=await r.json();
-    if(!r.ok){if(r.status>=500)gatewayDownUntil=Date.now()+15*6e4;return res.status(502).json({error:'Could not hear that recording. Please try again.'});}
-    return res.json({text:String(d.text||'').trim()});
-  }catch(e){gatewayDownUntil=Date.now()+15*6e4;return res.status(503).json({error:'Voice input temporarily unavailable. Please try again.',native:true});}
+  if(!MIC_TYPES.includes(mime)||!Buffer.isBuffer(req.body)||req.body.length<100)return res.status(400).json({error:'No microphone audio was recorded. Try again.'});
+  try{return res.json({text:await hearAudio(req.body,mime)});}
+  catch(e){console.warn('Hearing unavailable',e?.message||e?.name);return res.status(503).json({error:'Could not hear that. Tap the mic and try again.',native:true});}
 });
 // Local speech synthesis: no third-party voice API or per-character fee.
 let localVoiceQueue=Promise.resolve();
-// Free natural voice through the iRun gateway (Groq Orpheus). Speaks in sentence-sized pieces
-// (the voice takes up to 200 characters at a time) and joins them into one WAV.
+// The natural voice takes up to 200 characters at a time: pack whole sentences into as few pieces as possible.
 function voicePieces(text) {
-  const out = [];
+  const out = []; let cur = '';
+  const add = t => { if (cur && cur.length + 1 + t.length <= 190) cur += ' ' + t; else { if (cur) out.push(cur); cur = t; } };
   for (const sentence of (text.match(/[^.!?…]+[.!?…]+["”’)]*|[^.!?…]+$/g) || [text])) {
     let t = sentence.trim();
-    while (t.length > 190) { let cut = t.lastIndexOf(',', 190); if (cut < 60) cut = t.lastIndexOf(' ', 190); if (cut < 1) cut = 190; out.push(t.slice(0, cut + 1).trim()); t = t.slice(cut + 1).trim(); }
-    if (t) out.push(t);
+    while (t.length > 190) { let cut = t.lastIndexOf(',', 189); if (cut < 60) cut = t.lastIndexOf(' ', 189); if (cut < 1) cut = 189; add(t.slice(0, cut + 1).trim()); t = t.slice(cut + 1).trim(); }
+    if (t) add(t);
   }
+  if (cur) out.push(cur);
   return out;
 }
 function wavParts(buf) {
@@ -483,50 +467,41 @@ function joinWav(list) {
   head.write('data', 20 + fmt.length); head.writeUInt32LE(data.length, 24 + fmt.length);
   return Buffer.concat([head, data]);
 }
-// Voices that just failed are skipped for 15 minutes, so the answer is not held up waiting on them.
-const voiceDown={gateway:0,neural:0};const voiceOk=k=>Date.now()>voiceDown[k];const voiceFail=k=>{voiceDown[k]=Date.now()+15*60*1000;};
-async function gatewayVoice(text) {
-  if (!QUOTA_SECRET) return null;
+// His natural voice. When it is out of turns or down, the visitor's phone speaks instead (see voice.js).
+let voiceDownUntil=0;const spoken=new Map(); // the last lines spoken, so the hello and replays never use up a turn
+async function naturalVoice(text) {
+  if (spoken.has(text)) return spoken.get(text);
+  if (!HSW_KEY || Date.now() < voiceDownUntil) return null;
   const pieces = voicePieces(text);
-  if(pieces.length>14)return null;
-  const one = async (t) => {
-    const r = await fetch(IRUN_GATEWAY, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + QUOTA_SECRET}, body: JSON.stringify({action: 'speak', text: t}), signal: AbortSignal.timeout(9000)});
-    if (!r.ok) throw Error('gateway voice ' + r.status);
-    return Buffer.from(await r.arrayBuffer());
-  };
-  const audio = joinWav(await Promise.all(pieces.map(one)));
-  return audio && audio.length > 1000 ? audio : null;
+  if (pieces.length > 4) return null; // long written answers: the phone reads them
+  try {
+    const audio = joinWav(await Promise.all(pieces.map(async t => {
+      const r = await fetch(HSW_RELAY + '/tts', {method: 'POST', headers: {'Content-Type': 'application/json', 'x-relay-token': HSW_KEY}, body: JSON.stringify({text: t}), signal: AbortSignal.timeout(10000)});
+      if (!r.ok) { const e = Error('status ' + r.status); e.status = r.status; throw e; }
+      return Buffer.from(await r.arrayBuffer());
+    })));
+    if (!audio || audio.length < 1000) throw Error('empty audio');
+    spoken.set(text, audio); if (spoken.size > 12) spoken.delete(spoken.keys().next().value);
+    return audio;
+  } catch (e) { voiceDownUntil = Date.now() + (e.status === 429 ? 60e3 : 5 * 60e3); console.warn('Natural voice unavailable', e?.message || e?.name); return null; }
 }
-let greetingAudio=null,greetingType='';
 app.post('/api/speak',async(req,res)=>{
   const user=userFrom(req);
-  // A fixed, cached greeting is the only audio available before login.
+  // The hello is the only audio available before login.
   if(!user && req.body?.text!=='Peace be with you.')return res.status(401).json({error:'Sign in to continue.'});
   if(!user && limited('hello:'+req.ip,12))return res.sendStatus(429);
-  if(!user && greetingAudio)return res.type(greetingType).send(greetingAudio);
   const text=String(req.body?.text||'').replace(/\s+/g,' ').trim().slice(0,5000);
   if(!text)return res.status(400).json({error:'Nothing to say.'});
   if(user&&limited('s:'+user.email,30))return res.status(429).json({error:'Slow down a moment and try again.'});
   const lang=!user?'en':String(req.body?.language||'en').split('-')[0].toLowerCase();
   const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
-  const t0=Date.now();
-  // English: the free natural iRun voice first.
-  if(user&&voice==='en'&&voiceOk('gateway')&&Date.now()>=gatewayDownUntil){
-    try{const audio=await gatewayVoice(text);if(audio){console.log('voice gateway',Date.now()-t0,'ms');return res.set({'Content-Type':'audio/wav','Cache-Control':'no-store','X-Voice-Engine':'gateway'}).send(audio);}}
-    catch(e){voiceFail('gateway');console.warn('Gateway voice unavailable',e?.message||e?.name);}
+  if(!req.body?.basic){
+    const audio=voice==='en'?await naturalVoice(text):null;
+    if(audio)return res.set({'Content-Type':'audio/wav','Cache-Control':'no-store','X-Voice-Engine':'natural'}).send(audio);
+    // The phone's own voice sounds far better than the basic one below, so let the page use it first.
+    return res.status(503).json({error:'Use device speech.',device:true});
   }
-  // Then the Microsoft neural voice, with the local engine as an offline fallback.
-  if(process.env.NEURAL_TTS==='1'&&voiceOk('neural')){
-    let timer;
-    try{
-      const tts=new EdgeTTS(text,TTS_VOICE,{rate:process.env.TTS_RATE||'-8%',pitch:process.env.TTS_PITCH||'-7Hz'});
-      const result=await Promise.race([tts.synthesize(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Neural voice timeout')),4000);})]);
-      const audio=Buffer.from(await result.audio.arrayBuffer());
-      if(audio.length<256)throw Error('Empty neural audio');
-      if(!user){greetingAudio=audio;greetingType='audio/mpeg';}
-      return res.set({'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Voice-Engine':'neural'}).send(audio);
-    }catch(e){voiceFail('neural');console.warn('Neural voice unavailable; using local voice',e?.message||e?.name);}finally{clearTimeout(timer);}
-  }
+  // Last resort: the built-in basic voice, for devices that cannot speak on their own.
   try{
     const task=localVoiceQueue.then(async()=>{
       const mod=await import('text2wav');
@@ -537,11 +512,19 @@ app.post('/api/speak',async(req,res)=>{
     localVoiceQueue=task.catch(()=>{});
     const audio=await task;
     if(audio.length<44||audio.toString('ascii',0,4)!=='RIFF')throw Error('Invalid WAV');
-    if(!user){greetingAudio=audio;greetingType='audio/wav';}
     res.set({'Content-Type':'audio/wav','Cache-Control':'no-store'}).send(audio);
   }catch(e){console.warn('Local speech generation failed',e?.name);res.status(502).json({error:'Voice unavailable. Use device speech.'});}
 });
 
 app.get(['/dm', '/dm/'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'dm.html')); });
 app.get('*', (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
-app.listen(PORT, () => { console.log('Truth Be Told listening on ' + PORT); setTimeout(() => checkScripture('“warm up” (John 1:1)', __dirname), 500); });
+// On every start, try his mind, his voice and his ears once and write the result in the log.
+async function selfCheck() {
+  if (!HSW_KEY) return console.warn('[check] HSW_KEY is missing: no AI, voice or mic');
+  const t0 = Date.now(); const hi = 'Peace be with you. What’s on your heart today?';
+  const a = await askHSW([{role: 'system', content: CHARACTER + DM_STYLE}, {role: 'user', content: 'Good morning. Say hello to me.'}], 120, false);
+  const t1 = Date.now(); const v = await naturalVoice(hi); const t2 = Date.now();
+  let h = ''; if (v) h = await hearAudio(v, 'audio/wav').catch(e => 'failed: ' + e.message);
+  console.log('[check] answer ' + (a ? 'ok' : 'FAILED') + ' ' + (t1 - t0) + 'ms · voice ' + (v ? 'ok' : 'FAILED') + ' ' + (t2 - t1) + 'ms · mic ' + (/heart/i.test(h) ? 'ok' : v ? 'FAILED ' + h.slice(0, 80) : 'not tested'));
+}
+app.listen(PORT, () => { console.log('Truth Be Told listening on ' + PORT); if (process.env.RENDER) setTimeout(() => selfCheck().catch(e => console.warn('[check]', e?.message)), 3000); setTimeout(() => checkScripture('“warm up” (John 1:1)', __dirname), 500); });

@@ -72,6 +72,8 @@ form.has .send{display:block}form.has .mic{display:none}
 .fine{color:#666;font-size:10.5px;text-align:center;margin-top:6px}
 .fine img{height:12px;vertical-align:-2px;margin-right:3px;border-radius:2px}
 dialog{margin:auto auto 0;width:100%;max-width:480px;border:0;border-radius:18px 18px 0 0;background:#1c1c1c;color:var(--txt);padding:22px 20px calc(22px + env(safe-area-inset-bottom))}
+dialog form{display:block;background:none;border:0;padding:0;border-radius:0;margin:0}
+dialog [hidden]{display:none}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h3{font-size:18px;margin-bottom:6px}
 dialog p{color:var(--muted);font-size:13.5px;margin-bottom:14px}
@@ -112,17 +114,20 @@ dialog .err{color:#ff6b6b;font-size:13px;margin-top:8px;min-height:1em}
     <button type="button" class="ic mic" id="mic" aria-label="Speak your message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg></button>
     <button type="submit" class="send">Send</button>
   </form>
-  <div class="fine" id="quota"><img src="/hsw365media-logo.jpg" alt="">Truth Be Told · HSW365 Media</div>
+  <div class="fine" id="quota"><img src="/hsw365media-logo.jpg" alt="">Truth Be Told · HSW365 Media · <a href="#" data-owner style="color:#7ab8ff">Owner</a></div>
 </footer>
 <dialog id="who">
   <form method="dialog" id="whoForm">
-    <h3>Start your DM with Jesus</h3>
-    <p>Enter your email so your conversation and free messages stay with you.</p>
+    <h3 id="whoTitle">Start your DM with Jesus</h3>
+    <p id="whoText">Enter your email so your conversation and free messages stay with you.</p>
     <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com" required>
-    <button type="submit">Start messaging</button>
+    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="current-password" placeholder="PIN" aria-label="Owner PIN" hidden>
+    <button type="submit" id="whoGo">Start messaging</button>
+    <button type="button" id="whoPin" style="background:none;color:#7ab8ff">Owner login</button>
     <div class="err" id="whoErr"></div>
   </form>
 </dialog>
-<script src="/dm.js?v=2"></script>
+<script src="/mic.js?v=30"></script>
+<script src="/dm.js?v=3"></script>
 </body>
 </html>

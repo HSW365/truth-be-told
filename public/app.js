@@ -152,7 +152,7 @@ $('#micBtn').onclick=async()=>{
   const rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;
   btn.classList.add('on');status.textContent='Listening…';chatRecording=rec;
   rec.onresult=e=>{qBox.value=Array.from(e.results).map(r=>r[0].transcript).join(' ');};
-  rec.onerror=()=>{chatRecording=null;btn.classList.remove('on');window.TBTRecorder?.reset();status.textContent='Device dictation unavailable. Tap mic again to retry recording.';};
+  rec.onerror=e=>{if(chatRecording!==rec)return;chatRecording=null;btn.classList.remove('on');if(e.error==='no-speech'){status.textContent='No speech heard. Try again.';return;}window.TBTRecorder?.reset();if(window.TBTRecorder?.supported()){btn.click();return;}status.textContent='Device dictation unavailable. Tap mic again to retry recording.';};
   rec.onend=()=>{if(chatRecording!==rec)return;chatRecording=null;btn.classList.remove('on');if(qBox.value.trim())$('#chatForm').requestSubmit();};
   try{rec.start();}catch{chatRecording=null;btn.classList.remove('on');status.textContent='Microphone unavailable.';}
 };
