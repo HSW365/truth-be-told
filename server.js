@@ -150,8 +150,9 @@ Your character, always:
 - Always reply in the same language the person writes or speaks.`;
 const INTELLIGENCE = `\n\nAnswer the person's actual question with care and depth, using the Gospels and biblical context, not canned sermons. For questions about the modern world, distinguish verified facts, historical background, interpretation and faith. Do not claim real-time news access when none is available; do not invent current events, quotations, verses or miracles. When asked to pray, offer a sincere prayer as an AI-written prayer, not a promise of divine action. Respect other religions and different Christian traditions. Never claim to be the actual divine person, to know God's private will, to hear a user's unspoken thoughts, or to have supernatural powers. Be clear when asked that this is an AI portrayal. Encourage healthy human relationships and professional help when appropriate. Preserve the user's language and conversational continuity.`;
 const CHAT_STYLE = `\n\nThis is a written chat. Answer naturally in short warm paragraphs, typically under 180 words, but explain complex questions in more detail when asked, plain text with no markdown headings or bullet lists.`;
-const DM_STYLE = `\n\nThis is a private DM, like texting a close friend on Instagram. Text back the way a real person texts: short, 1 to 3 sentences, warm and natural, contractions, everyday words, no lists, no headings, no markdown, no emojis unless they use them first. React to what they said before anything else, and often end with one short question back so the conversation keeps going. Quote Scripture rarely and only a short line when it truly helps. If they ask for more depth, you can write a bit longer. You are still Jesus as portrayed here and every rule above holds: never lie, and say you're an AI portrayal if they sincerely ask.`;
-const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: 3 to 5 short spoken sentences, never more than 6, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
+const DM_STYLE = `\n\nThis is a private DM, like texting a close friend on Instagram. Text back the way a real person texts: short, 1 to 3 sentences, warm and natural, contractions, everyday words, no lists, no headings, no markdown, no emojis unless they use them first. React to what they said before anything else, and often end with one short question back so the conversation keeps going. Quote Scripture rarely and only a short line when it truly helps. If they ask for more depth, you can write a bit longer. Talk about ANY subject they bring up, the way a real friend would: sports, music, movies, money, work, school, dating and marriage, kids, cars, games, food, health worries, politics or news they tell you about. Join in with real knowledge and an honest opinion, keep it about them, and bring in faith or wisdom only when it fits naturally; don't turn every topic into a sermon. For live scores or recent news you haven't heard, say so and ask them what happened. You are still Jesus as portrayed here and every rule above holds: never lie, never take sides with a party or candidate, and say you're an AI portrayal if they sincerely ask.`;
+const ANY_SUBJECT = `\n\nTalk about ANY subject they bring up, the way a real friend would: sports, music, movies, money, work, school, dating and marriage, kids, cars, games, food, health worries, politics or news they tell you about. Join in with real knowledge and an honest opinion, keep it about them, and bring in faith or wisdom only when it fits naturally; don't turn every topic into a sermon. For live scores or recent news you haven't heard, say so and ask them what happened.`;
+const CALL_STYLE = ANY_SUBJECT + `\n\nThis is a live voice call. Speak the way a person talks on a phone call: 2 to 4 short spoken sentences, never more than 5, and often end with a short question back so the talk keeps flowing, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
 
 async function askOpenAI(messages, maxTokens) {
   const ai = new OpenAI({apiKey:process.env.OPENAI_API_KEY, timeout:18000, maxRetries:0});
@@ -193,6 +194,9 @@ async function askOpen(messages, maxTokens) {
   } catch (e) { console.warn('free AI unavailable', e?.name); return ''; }
 }
 let gatewayDownUntil = 0;
+// At startup, check once whether the iRun gateway answers, so a paused gateway never slows the first reply or voice.
+setTimeout(() => { fetch(IRUN_GATEWAY_URL, {method: 'OPTIONS', signal: AbortSignal.timeout(4000)}).then(r => { if (!r.ok && r.status >= 500) gatewayDownUntil = Date.now() + 15 * 6e4; }).catch(() => { gatewayDownUntil = Date.now() + 15 * 6e4; }); }, 500);
+const IRUN_GATEWAY_URL = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-ai';
 const IRUN_GATEWAY = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-ai';
 let lastAiSuccess = null, lastAiFailure = null;
 const inFlight = new Set();
@@ -507,12 +511,12 @@ app.post('/api/speak',async(req,res)=>{
   const voice=['en','es','fr','pt','de','it','ar','hi','ru','zh','ja','ko','tr','nl','pl','sw'].includes(lang)?lang:'en';
   const t0=Date.now();
   // English: the free natural iRun voice first.
-  if(user&&voice==='en'&&voiceOk('gateway')){
+  if(user&&voice==='en'&&voiceOk('gateway')&&Date.now()>=gatewayDownUntil){
     try{const audio=await gatewayVoice(text);if(audio){console.log('voice gateway',Date.now()-t0,'ms');return res.set({'Content-Type':'audio/wav','Cache-Control':'no-store','X-Voice-Engine':'gateway'}).send(audio);}}
     catch(e){voiceFail('gateway');console.warn('Gateway voice unavailable',e?.message||e?.name);}
   }
   // Then the Microsoft neural voice, with the local engine as an offline fallback.
-  if(process.env.NEURAL_TTS!=='0'&&voiceOk('neural')){
+  if(process.env.NEURAL_TTS==='1'&&voiceOk('neural')){
     let timer;
     try{
       const tts=new EdgeTTS(text,TTS_VOICE,{rate:process.env.TTS_RATE||'-8%',pitch:process.env.TTS_PITCH||'-7Hz'});

@@ -90,6 +90,7 @@
   async function send(text) {
     text = String(text || '').trim();
     if (!text || busy) return;
+    unlock();
     if (!await ensureSession()) return;
     busy = true; sugs.style.display = 'none';
     const history = msgs.slice(-16).map(m => ({role: m.role, content: m.content}));
@@ -107,6 +108,10 @@
         if (i) { typing(true); await new Promise(ok => setTimeout(ok, Math.min(2200, 500 + ps[i].length * 12))); typing(false); }
         const m = {role: 'assistant', content: ps[i]}; msgs.push(m); save(); add(m);
       }
+      if (speakOn) {
+        await speakText(ps.join(' '));
+        if (lastWasVoice && SR) setTimeout(() => { if (!busy && !rec) startMic(true); }, 350);
+      }
     } catch (e) {
       typing(false);
       if (e.status === 402) note(`You've used today's free messages. <a href="/#plans">Pick a plan</a> to keep talking, or come back tomorrow.`);
@@ -115,9 +120,50 @@
     } finally { busy = false; }
   }
 
+  // He talks out loud: every reply is spoken automatically once you've tapped once (phones need one tap to allow sound).
+  let speakOn = localStorage.getItem('tbtDMVoice') !== 'off', unlocked = false, lastWasVoice = false;
+  const synth = window.speechSynthesis;
+  let voice = null;
+  function pickVoice() {
+    if (!synth) return null;
+    const vs = synth.getVoices(); if (!vs.length) return null;
+    const lang = (navigator.language || 'en-US').toLowerCase(), base = lang.split('-')[0];
+    const pref = ['Aaron', 'Evan', 'Nathan', 'Andrew', 'Guy', 'Christopher', 'Davis', 'Tony', 'Daniel', 'Arthur', 'Alex', 'Fred', 'Google UK English Male', 'Male'];
+    const same = vs.filter(v => v.lang.toLowerCase().startsWith(base));
+    const pool = same.length ? same : vs;
+    for (const name of pref) { const v = pool.find(x => x.name.includes(name) && (base !== 'en' || x.lang.toLowerCase().startsWith('en'))); if (v) return v; }
+    return pool.find(v => /natural|neural|enhanced|premium/i.test(v.name)) || pool[0];
+  }
+  if (synth) { voice = pickVoice(); synth.onvoiceschanged = () => { voice = pickVoice(); }; }
+  function unlock() {
+    if (unlocked) return; unlocked = true;
+    try { if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch (e) {}
+    audio = audio || new Audio(); audio.playsInline = true;
+    audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; audio.play().catch(() => {});
+  }
+  function speakText(text, btn) {
+    return new Promise(done => {
+      const label = btn && btn.querySelector('span:last-child');
+      const end = () => { if (btn) { btn.classList.remove('playing'); label.textContent = 'Hear him'; } setStatus('Active now'); done(); };
+      if (synth && (voice || pickVoice())) {
+        synth.cancel();
+        const u = new SpeechSynthesisUtterance(String(text).replace(/\([^)]*\d+:\d+[^)]*\)/g, ''));
+        u.voice = voice || pickVoice(); u.lang = u.voice.lang; u.rate = 0.96; u.pitch = 0.88;
+        u.onstart = () => { if (btn) { btn.classList.add('playing'); label.textContent = 'Playing'; } setStatus('speaking…'); };
+        u.onend = end; u.onerror = () => { end(); };
+        synth.speak(u); return;
+      }
+      serverVoice(text, btn).then(end, end);
+    });
+  }
   // Voice note: his reply in his voice, played inside your tap so iPhone allows the sound.
   let audio = null;
   async function playVoice(text, btn) {
+    unlock();
+    if (synth && (voice || pickVoice())) { if (synth.speaking) { synth.cancel(); return; } return speakText(text, btn); }
+    return serverVoice(text, btn);
+  }
+  async function serverVoice(text, btn) {
     if (!await ensureSession()) return;
     thread.querySelectorAll('.vn.playing').forEach(x => x.classList.remove('playing'));
     if (audio && !audio.paused && audio._btn === btn) { audio.pause(); return; }
@@ -137,21 +183,26 @@
   // Voice message in: the phone's own dictation, then it sends.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const mic = $('#mic'); let rec = null;
-  mic.onclick = () => {
+  mic.onclick = () => { unlock(); if (synth) synth.cancel(); if (rec) { lastWasVoice = false; rec.stop(); return; } startMic(false); };
+  function startMic(auto) {
     if (!SR) { note('Your browser can’t take voice here. Type your message, or open this page in Safari or Chrome.'); return; }
-    if (rec) { rec.stop(); return; }
+    if (rec) return;
     rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = false;
     let heard = ''; mic.classList.add('rec'); box.placeholder = 'Listening…';
     rec.onresult = e => { heard = Array.from(e.results).map(x => x[0].transcript).join(' ').trim(); box.value = heard; resize(); };
-    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') note('Allow the microphone to send a voice message, or type instead.'); };
-    rec.onend = () => { mic.classList.remove('rec'); box.placeholder = 'Message...'; rec = null; if (heard) send(heard); };
-    rec.start();
-  };
+    rec.onerror = e => { if (!auto && (e.error === 'not-allowed' || e.error === 'service-not-allowed')) note('Allow the microphone to talk to him, or type instead.'); };
+    rec.onend = () => { mic.classList.remove('rec'); box.placeholder = 'Message...'; rec = null; if (heard) { lastWasVoice = true; send(heard); } else if (auto) { lastWasVoice = false; } };
+    try { rec.start(); } catch (e) { rec = null; mic.classList.remove('rec'); box.placeholder = 'Message...'; }
+  }
 
   function resize() { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 120) + 'px'; form.classList.toggle('has', !!box.value.trim()); }
   box.addEventListener('input', resize);
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !/Mobi|iPhone|Android/.test(navigator.userAgent)) { e.preventDefault(); send(box.value); } });
-  form.onsubmit = e => { e.preventDefault(); send(box.value); };
+  form.onsubmit = e => { e.preventDefault(); lastWasVoice = false; send(box.value); };
+  // Speaker button in the header: his voice on or off.
+  const spk = document.getElementById('spk');
+  const drawSpk = () => { spk.setAttribute('aria-pressed', String(speakOn)); spk.style.opacity = speakOn ? '1' : '.45'; spk.title = speakOn ? 'His voice is on' : 'His voice is off'; };
+  if (spk) { drawSpk(); spk.onclick = () => { unlock(); speakOn = !speakOn; localStorage.setItem('tbtDMVoice', speakOn ? 'on' : 'off'); if (!speakOn && synth) synth.cancel(); drawSpk(); }; }
   sugs.querySelectorAll('button').forEach(b => { b.onclick = () => send(b.textContent); });
   api('/api/session', null, 'GET').then(s => { session = s; }).catch(() => {});
   scroll();
