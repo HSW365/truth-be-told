@@ -540,5 +540,9 @@ async function selfCheck() {
   const said = v || await basicVoice(hi, 'en').catch(() => null);
   const h = said ? await hearAudio(said, 'audio/wav').catch(e => 'failed: ' + e.message) : '';
   console.log('[check] answer ' + (a ? 'ok' : 'FAILED') + ' ' + (t1 - t0) + 'ms · voice ' + (v ? 'ok' : 'FAILED') + ' ' + (t2 - t1) + 'ms · mic ' + (/heart|peace/i.test(h) ? 'ok' : said ? 'FAILED ' + h.slice(0, 80) : 'not tested'));
+  // Can he see? A plain red picture: the answer must name the color.
+  const red = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCABgAGADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAUH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AnwEZpIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/9k=';
+  const e = await askHSW([{role: 'system', content: 'Answer in one short sentence.'}, {role: 'user', content: 'What color fills the picture?'}], 60, true, red);
+  console.log('[check] seeing ' + (/\bred\b/i.test(e) ? 'ok' : 'FAILED ' + e.slice(0, 120)) + ' ' + (Date.now() - t2) + 'ms');
 }
 app.listen(PORT, () => { console.log('Truth Be Told listening on ' + PORT); if (process.env.RENDER) setTimeout(() => selfCheck().catch(e => console.warn('[check]', e?.message)), 3000); setTimeout(() => checkScripture('“warm up” (John 1:1)', __dirname), 500); });
