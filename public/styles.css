@@ -281,3 +281,9 @@ dialog form{position:relative}
 .live.ft-video:not(.ft-split) .self-pip #seeBtn{display:none}
 .ai-start .ai-note{font:500 13px/1.45 Inter,system-ui,sans-serif;max-width:300px;opacity:.9}
 .live[data-state=speaking] .stage{cursor:pointer}
+
+/* His live face (face.js): the canvas replaces the two videos once it is drawing. */
+#liveFaceCanvas{object-position:center 22%}
+.live.look-ai #liveFaceCanvas{filter:saturate(.84) contrast(1.07) brightness(.97)}
+.live.look-ai.ft-split #liveFaceCanvas{object-position:center 47%}
+.live.look-ai.new-face #liveFaceCanvas{display:none}

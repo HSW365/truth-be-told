@@ -11,6 +11,8 @@
     const pulse=ms=>{talk(true);clearTimeout(t);t=setTimeout(()=>talk(false),ms);};
     return{idle(){clearTimeout(t);talk(true);},stop(){this.idle();},close(){this.idle();},speech(){clearTimeout(t);talk(true);},
       level(x){if(x>.05)pulse(145);},boundary(){pulse(330);}};})(); const hero=$('#heroVideo'); if(hero){const show=()=>hero.classList.add('on');hero.addEventListener('playing',show);if(!hero.paused)show();}
+  // His live face: his own mouth shapes, placed to match each word. If it cannot run, the plain videos above stay.
+  const realFace=window.TBTFace?.create(vIdle,vTalk)||null;
   let generation = 0, speechTimeout = null, greetingTimeout = null, speechURL = null;
   const handsButton = $('#handsFreeBtn');
   let nudged = false;
@@ -71,17 +73,18 @@
     revealT = setInterval(() => { i++; capEl.textContent = words.slice(Math.max(0, i - 18), i).join(' '); if (i >= words.length) clearInterval(revealT); }, step);
   }
   let latestReply='';
-  function stopSpeaking(){generation++;clearInterval(revealT);clearTimeout(speechTimeout);window.TBTVoice?.stop();liveFace?.idle();}
+  function stopSpeaking(){generation++;clearInterval(revealT);clearTimeout(speechTimeout);window.TBTVoice?.stop();liveFace?.idle();realFace?.stop();}
   function speak(text){
     stopSpeaking();latestReply=text;const turn=generation,valid=()=>turn===generation&&overlay.classList.contains('on');
     if(!valid())return;setState('thinking','Preparing voice…');capEl.textContent=text;
     const est=1200+text.split(/\s+/).length*400;
     window.TBTVoice.play(text,{
-      start:(duration,mode)=>{if(!valid())return;setState('speaking','Speaking');if(mode==='audio')liveFace?.level(0);else liveFace?.speech();reveal(text,duration||est);},
+      start:(duration,mode,sound)=>{if(!valid())return;setState('speaking','Speaking');if(duration)realFace?.start(text,duration,sound);if(mode==='audio')liveFace?.level(0);else liveFace?.speech();reveal(text,duration||est);},
       level:x=>{if(valid())liveFace?.level(x);},
+      sentence:s=>{if(valid())realFace?.sentence(s);},word:i=>{if(valid())realFace?.word(i);},sentenceEnd:()=>{if(valid())realFace?.sentenceEnd();},
       boundary:()=>{if(valid())liveFace?.boundary();},
-      end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.idle();capEl.textContent='';setState('idle',handsFree?'Ready to listen':'Tap the mic to speak');resumeHandsFree();},
-      error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Audio blocked or unavailable · tap Replay voice');}
+      end:()=>{if(!valid())return;clearInterval(revealT);liveFace?.idle();realFace?.stop();capEl.textContent='';setState('idle',handsFree?'Ready to listen':'Tap the mic to speak');resumeHandsFree();},
+      error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();realFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Audio blocked or unavailable · tap Replay voice');}
     });
   }
   // Quiet for a while: he speaks up once, the way a friend on a call would.
@@ -170,7 +173,7 @@
     const opening=++callId;
     document.dispatchEvent(new Event('tbt-call-start'));
     stopSpeaking();capEl.textContent='';input.value='';
-    overlay.classList.add('on'); liveFace?.idle(); document.body.style.overflow = 'hidden';
+    overlay.classList.add('on'); liveFace?.idle();realFace?.open(); document.body.style.overflow = 'hidden';
     [vIdle, vTalk].forEach(v => { if (v) { v.currentTime = 0; v.play().catch(() => {}); } });
     history = [];latestReply='';feed.innerHTML = ''; t0 = Date.now(); timerEl.textContent = '0:00';
     timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); timerEl.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
@@ -183,7 +186,7 @@
       if(opening!==callId||initialTurn!==generation||busy||rec||!overlay.classList.contains('on'))return;
       const hi='Peace be with you. What’s on your heart today?'; speak(hi); }, 700);
   }
-  function endCall() { ++callId;busy=false;talkBtn.classList.remove('held'); document.dispatchEvent(new Event('tbt-call-end'));window.TBTVoice?.release?.();setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
+  function endCall() { ++callId;realFace?.close();busy=false;talkBtn.classList.remove('held'); document.dispatchEvent(new Event('tbt-call-end'));window.TBTVoice?.release?.();setHandsFree(false);clearTimeout(autoMicTimer);clearTimeout(greetingTimeout);setState('idle','');endTalk();if(rec){try{rec.abort();}catch(e){}rec=null;}stopSpeaking(); clearInterval(timer); overlay.classList.remove('on'); liveFace?.close(); document.body.style.overflow = ''; [vIdle, vTalk].forEach(v => v && v.pause()); setState('idle', ''); }
 
   let pressStart=0,pressWasActive=false;
   talkBtn.addEventListener('pointerdown',e=>{
@@ -202,7 +205,7 @@
   window.addEventListener('keydown', e => { if (overlay.classList.contains('on') && e.key === 'Escape') endCall(); });
   $('#endCall').onclick = endCall;
   // Hooks for facetime.js (video-call layer): read state, switch hands-free, let the caller cut in.
-  window.TBTCall={
+  window.TBTCall={face:realFace,
     get state(){return state;},get handsFree(){return handsFree;},get open(){return overlay.classList.contains('on');},
     handsFreeOn(){if(!handsFree&&handsButton)handsButton.click();},
     interrupt(){if(state!=='speaking'||busy||rec)return false;stopSpeaking();setState('idle','Ready');startTalk(true);return true;}

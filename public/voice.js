@@ -33,7 +33,7 @@
     const directReplay=ios&&text===lastText&&navigator.userActivation?.isActive===true;lastText=text;
     stop();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}prime();const id=generation,valid=()=>id===generation;
     let started=false,completed=false,fallback=false,deviceTried=false,basicTried=false;
-    const begin=(duration,mode)=>{if(!valid()||completed||started)return;started=true;cb.start?.(duration,mode);};
+    const begin=(duration,mode,sound)=>{if(!valid()||completed||started)return;started=true;cb.start?.(duration,mode,sound);};
     const done=()=>{if(!valid()||completed)return;if(!started){error();return;}completed=true;clearTimeout(timer);cancelAnimationFrame(raf);utterance=null;source=null;media=null;cb.end?.();};
     const error=()=>{if(!valid()||completed)return;completed=true;clearTimeout(timer);cancelAnimationFrame(raf);cb.error?.();};
     // basic: the server's plain built-in voice, only for a phone that cannot speak by itself.
@@ -54,7 +54,7 @@
             const data=new Uint8Array(analyser.fftSize);
             // iRUN engine/live-talking-face.js noise floor and envelope.
             let level=0, last=performance.now();
-            source.onended=done;source.start();begin(decoded.duration*1000,'audio');
+            source.onended=done;source.start();begin(decoded.duration*1000,'audio',decoded);
             const tick=()=>{if(!valid()||completed)return;analyser.getByteTimeDomainData(data);let sum=0;for(const x of data)sum+=((x-128)/128)**2;
               const now=performance.now(), target=Math.min(1,Math.max(0,(Math.sqrt(sum/data.length)-.013)*7));
               level+=(target-level)*(1-Math.exp(-(now-last)/(target>level?35:65)));
@@ -87,11 +87,11 @@
       const say=()=>{
         if(!valid()||fallback||completed)return;
         if(i>=parts.length){done();return;}
-        const u=new SpeechSynthesisUtterance(parts[i++]);utterance=u;
+        const part=parts[i++],u=new SpeechSynthesisUtterance(part);utterance=u;
         if(chosen)u.voice=chosen;u.lang=chosen?.lang||lang;u.rate=.93;u.pitch=.87;u.volume=1;
-        u.onstart=()=>{if(!valid()||fallback)return;if(!started){clearTimeout(timer);begin(undefined,'device');timer=setTimeout(()=>{if(valid()&&!completed){stop();cb.error?.();}},Math.max(30000,text.length*130));}};
-        u.onboundary=()=>{if(valid()&&!fallback)cb.boundary?.();};
-        u.onend=()=>{if(fallback||!valid())return;if(started)say();else next();};
+        u.onstart=()=>{if(!valid()||fallback)return;if(!started){clearTimeout(timer);begin(undefined,'device');timer=setTimeout(()=>{if(valid()&&!completed){stop();cb.error?.();}},Math.max(30000,text.length*130));}cb.sentence?.(part);};
+        u.onboundary=e=>{if(valid()&&!fallback){cb.boundary?.();if(e&&e.name!=='sentence'&&Number.isFinite(e.charIndex))cb.word?.(e.charIndex);}};
+        u.onend=()=>{if(fallback||!valid())return;cb.sentenceEnd?.();if(started)say();else next();};
         u.onerror=e=>{if(fallback||!valid())return;if(started)error();else next();};
         speechSynthesis.speak(u);
       };
