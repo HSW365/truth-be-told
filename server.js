@@ -150,6 +150,7 @@ Your character, always:
 - Always reply in the same language the person writes or speaks.`;
 const INTELLIGENCE = `\n\nAnswer the person's actual question with care and depth, using the Gospels and biblical context, not canned sermons. For questions about the modern world, distinguish verified facts, historical background, interpretation and faith. Do not claim real-time news access when none is available; do not invent current events, quotations, verses or miracles. When asked to pray, offer a sincere prayer as an AI-written prayer, not a promise of divine action. Respect other religions and different Christian traditions. Never claim to be the actual divine person, to know God's private will, to hear a user's unspoken thoughts, or to have supernatural powers. Be clear when asked that this is an AI portrayal. Encourage healthy human relationships and professional help when appropriate. Preserve the user's language and conversational continuity.`;
 const CHAT_STYLE = `\n\nThis is a written chat. Answer naturally in short warm paragraphs, typically under 180 words, but explain complex questions in more detail when asked, plain text with no markdown headings or bullet lists.`;
+const DM_STYLE = `\n\nThis is a private DM, like texting a close friend on Instagram. Text back the way a real person texts: short, 1 to 3 sentences, warm and natural, contractions, everyday words, no lists, no headings, no markdown, no emojis unless they use them first. React to what they said before anything else, and often end with one short question back so the conversation keeps going. Quote Scripture rarely and only a short line when it truly helps. If they ask for more depth, you can write a bit longer. You are still Jesus as portrayed here and every rule above holds: never lie, and say you're an AI portrayal if they sincerely ask.`;
 const CALL_STYLE = `\n\nThis is a live voice call. Speak the way a person talks on a phone call: 3 to 5 short spoken sentences, never more than 6, no lists, no markdown, no stage directions, no emojis. Sound alive and present.`;
 
 async function askOpenAI(messages, maxTokens) {
@@ -364,6 +365,7 @@ app.post('/api/chat', async (req, res) => {
   if (!user) return res.status(401).json({error: 'Sign in to continue.'});
   const question = String(req.body?.message || '').trim();
   const callMode = req.body?.mode === 'call';
+  const dmMode = req.body?.mode === 'dm';
   if (!question || question.length > 5000) return res.status(400).json({error: 'Ask a question up to 5,000 characters.'});
   if (limited('c' + req.cookies.ttb_session, 30)) return res.status(429).json({error: 'Slow down a moment and try again.'});
   const requestKey = user.email;
@@ -379,8 +381,8 @@ app.post('/api/chat', async (req, res) => {
       if (!canAsk(q)) return upgrade(q);
     }
     const hist = Array.isArray(req.body?.history) ? req.body.history.slice(-24).map(m=>({role:m?.role==='assistant'?'assistant':'user',content:String(m?.content||'').slice(0,1500)})).filter(m=>m.content) : [];
-    const messages = [{role:'system',content:CHARACTER+INTELLIGENCE+(callMode?CALL_STYLE:CHAT_STYLE)},...hist,{role:'user',content:question}];
-    const maxTokens=callMode?450:1000;
+    const messages = [{role:'system',content:CHARACTER+INTELLIGENCE+(callMode?CALL_STYLE:dmMode?DM_STYLE:CHAT_STYLE)},...hist,{role:'user',content:question}];
+    const maxTokens=callMode?450:dmMode?350:1000;
     let answer='';
     // Prefer the existing iRUN gateway and keep the free backup.
     answer=await askGroq(messages,maxTokens);
@@ -536,5 +538,6 @@ app.post('/api/speak',async(req,res)=>{
   }catch(e){console.warn('Local speech generation failed',e?.name);res.status(502).json({error:'Voice unavailable. Use device speech.'});}
 });
 
+app.get(['/dm', '/dm/'], (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'dm.html')); });
 app.get('*', (req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.listen(PORT, () => { console.log('Truth Be Told listening on ' + PORT); setTimeout(() => checkScripture('“warm up” (John 1:1)', __dirname), 500); });
