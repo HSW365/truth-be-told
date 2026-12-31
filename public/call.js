@@ -13,6 +13,7 @@
       level(x){if(x>.05)pulse(145);},boundary(){pulse(330);}};})(); const hero=$('#heroVideo'); if(hero){const show=()=>hero.classList.add('on');hero.addEventListener('playing',show);if(!hero.paused)show();}
   let generation = 0, speechTimeout = null, greetingTimeout = null, speechURL = null;
   const handsButton = $('#handsFreeBtn');
+  let nudged = false;
   let handsFree = false, autoMicTimer = null, autoRecognition = false, emptyTurns = 0;
   function setHandsFree(on) {
     handsFree = !!on;
@@ -83,6 +84,8 @@
       error:()=>{if(!valid())return;clearInterval(revealT);liveFace?.stop();setHandsFree(false);capEl.textContent=text;setState('idle','Audio blocked or unavailable · tap Replay voice');}
     });
   }
+  // Quiet for a while: he speaks up once, the way a friend on a call would.
+  function nudge(){if(nudged||!handsFree||emptyTurns<2)return false;nudged=true;emptyTurns=0;speak('I’m still here with you. Take your time.');return true;}
   $('#liveReplay').onclick=()=>{window.TBTVoice.prime();if(!latestReply||busy)return;
     if(autoRecognition&&rec){const old=rec;rec=null;autoRecognition=false;old.abort();talkBtn.classList.remove('held');}
     if(!rec){clearTimeout(autoMicTimer);speak(latestReply);}};
@@ -93,7 +96,7 @@
     emptyTurns=0;stopSpeaking(); comment(me(), q, 'mine'); setState('thinking', 'Question received · preparing answer…');
     capEl.textContent = 'Heard: '+q;
     try {
-      const answer = await window.TBT.askHost(q, history, 'call');
+      const answer = await window.TBT.askHost(q, history, 'call', window.TBTSee?.());
       if(requestCall!==callId||!overlay.classList.contains('on'))return;
       history.push({role: 'user', content: q}, {role: 'assistant', content: answer}); history = history.slice(-16);
       
@@ -116,7 +119,7 @@
         onReady:()=>{if(rec===recording){setState('listening','Listening to you…');talkBtn.classList.add('held');}},
         onProcessing:()=>{if(rec===recording){setState('thinking','Transcribing your question…');talkBtn.classList.remove('held');}},
         onText:q=>{if(clear()){input.value='';emptyTurns=0;capEl.textContent='Heard: '+q;ask(q);}},
-        onEmpty:()=>{if(clear()){setState('idle','Ready');capEl.textContent='No speech heard. Try the microphone again.';if(handsFree&&++emptyTurns<3)resumeHandsFree();else setHandsFree(false);}},
+        onEmpty:()=>{if(clear()){setState('idle','Ready');capEl.textContent='No speech heard. Try the microphone again.';if(handsFree&&++emptyTurns<3){if(!nudge())resumeHandsFree();}else setHandsFree(false);}},
         onError:e=>{if(clear()){setHandsFree(false);setState('idle','Ready');capEl.textContent=e?.name==='NotAllowedError'?'Allow microphone access in your browser, or open this site in Safari.':(e?.message||'Microphone unavailable.');}}
       });
       rec=recording;return;
@@ -149,6 +152,7 @@
       if(q){emptyTurns=0;ask(q);return;}
       setState('idle','Ready');
       if(handsFree&&++emptyTurns>=3){setHandsFree(false);capEl.textContent='Tap Hands-free to listen again.';return;}
+      if(nudge())return;
       resumeHandsFree();
     };
     setState('listening','Listening to you…');
@@ -162,7 +166,7 @@
 
     if (!(await window.TBT.ensureSession(openCall))) return;
     if(overlay.classList.contains('on'))return;
-    setHandsFree(false);
+    setHandsFree(false);nudged=false;
     const opening=++callId;
     document.dispatchEvent(new Event('tbt-call-start'));
     stopSpeaking();capEl.textContent='';input.value='';

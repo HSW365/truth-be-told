@@ -275,3 +275,9 @@ dialog form{position:relative}
 @keyframes ai-drift{from{transform:scale(1) translate(0,0)}to{transform:scale(1.025) translate(-.5%,.4%)}}
 @keyframes ai-talk{0%,100%{filter:saturate(.84) contrast(1.07) brightness(.97)}50%{filter:saturate(.86) contrast(1.08) brightness(1)}}
 .live.look-ai.new-face .stage:before{background-image:url(/media/jesus-aramaic.jpg)}
+
+#seeBtn{display:none}
+.live.ft-video .self-pip #seeBtn{display:block;position:absolute;right:10px;bottom:10px;z-index:3;border:1px solid #ffffff40;background:#000a;color:#fff;font:600 12px Inter,system-ui,sans-serif;padding:8px 12px;border-radius:999px;cursor:pointer}
+.live.ft-video:not(.ft-split) .self-pip #seeBtn{display:none}
+.ai-start .ai-note{font:500 13px/1.45 Inter,system-ui,sans-serif;max-width:300px;opacity:.9}
+.live[data-state=speaking] .stage{cursor:pointer}

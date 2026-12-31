@@ -193,16 +193,19 @@ async function askOpen(messages, maxTokens) {
 }
 let lastAiSuccess = null, lastAiFailure = null;
 const inFlight = new Set();
+const SEEN = `\n\nThis is a live VIDEO call and you can see them: the attached picture is what their camera shows right now. Look at them the way a friend on a video call does. Let it shape your warmth, and mention something you truly see (a smile, tired eyes, what they hold up, the room, the light) only when it fits or when they ask; never describe the picture like a report. If they ask what you see, tell them plainly and truthfully, and say so if it is dark or unclear. Say only what is really visible. Never say who they are from their face, and never guess their race, religion, health, body, exact age or whether they are attractive.`;
+const UNSEEN = `\n\nYou cannot see them on this turn. If they ask what you see, say you can't see them right now and that they can turn on their camera. Never pretend to see.`;
+
 function canAsk(status) { return status && (status.plan === 'unlimited' || Number(status.leftToday) > 0 || Number(status.credits) > 0); }
 // CallTwin's AI, shared with the other HSW365 apps.
 const HSW_AI = process.env.HSW_AI || 'https://calltwin.onrender.com/api/relay/ai';
 const HSW_RELAY = HSW_AI.replace(/\/ai$/, ''); // same place, for hearing (/stt) and speaking (/tts)
-async function askHSW(messages, maxTokens, quick) {
+async function askHSW(messages, maxTokens, quick, image) {
   if (!HSW_KEY) return '';
   try {
     const ms = quick ? 9000 : 25000;
     const r = await fetch(HSW_AI, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-relay-token': HSW_KEY}, signal: AbortSignal.timeout(ms + 2000),
-      body: JSON.stringify({system: messages[0].content, messages: messages.slice(1), max_tokens: maxTokens + 600, timeout_ms: ms})});
+      body: JSON.stringify({system: messages[0].content, messages: messages.slice(1), max_tokens: maxTokens + 600, timeout_ms: ms, ...(quick ? {system_unseen: UNSEEN} : {}), ...(image ? {image, system_seen: SEEN} : {})})});
     if (!r.ok) { console.warn('HSW365 AI status', r.status); return ''; }
     const d = await r.json(); return typeof d.text === 'string' ? d.text.trim() : '';
   } catch (e) { console.warn('HSW365 AI unavailable', e?.name); return ''; }
@@ -351,6 +354,8 @@ app.post('/api/chat', async (req, res) => {
   const question = String(req.body?.message || '').trim();
   const callMode = req.body?.mode === 'call';
   const dmMode = req.body?.mode === 'dm';
+  // One camera picture from a live call. It goes to the AI with this question only and is never stored.
+  const image = callMode && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,280000}$/.test(String(req.body?.image || '')) ? req.body.image : null;
   if (!question || question.length > 5000) return res.status(400).json({error: 'Ask a question up to 5,000 characters.'});
   if (limited('c' + req.cookies.ttb_session, 30)) return res.status(429).json({error: 'Slow down a moment and try again.'});
   const requestKey = user.email;
@@ -369,7 +374,8 @@ app.post('/api/chat', async (req, res) => {
     const messages = [{role:'system',content:CHARACTER+INTELLIGENCE+(callMode?CALL_STYLE:dmMode?DM_STYLE:CHAT_STYLE)},...hist,{role:'user',content:question}];
     const maxTokens=callMode?450:dmMode?350:1000;
     let answer='';
-    answer=await askGroq(messages,maxTokens);
+    if(image) answer=await askHSW(messages,maxTokens,true,image);
+    if(!clean(answer)) answer=await askGroq(messages,maxTokens);
     if(!clean(answer)) answer=await askHSW(messages,maxTokens,callMode);
     // A busy minute or a sleeping server clears fast: one more try before the backups.
     if(!clean(answer)&&HSW_KEY){await new Promise(r=>setTimeout(r,2500));answer=await askHSW(messages,maxTokens,callMode);}

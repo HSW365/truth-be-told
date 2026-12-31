@@ -1,28 +1,28 @@
-/* Truth Be Told — the camera preview stays on this device. */
+/* Truth Be Told — the video call: your camera, what he can see, cutting in, and his small reactions. */
 (function(){
   const overlay=document.querySelector('#callOverlay'), call=window.TBTCall;
   if(!overlay||!overlay.querySelector('.stage')||!call)return;
   const camBtn=document.createElement('button');
   camBtn.type='button';camBtn.id='camBtn';camBtn.className='handsfree cam-btn';camBtn.setAttribute('aria-pressed','false');camBtn.textContent='Camera';
   overlay.append(camBtn);
-  const pip=document.createElement('div');pip.className='self-pip';pip.innerHTML='<video playsinline muted autoplay></video><small>You · only you see your camera</small>';
+  const pip=document.createElement('div');pip.className='self-pip';pip.innerHTML='<video playsinline muted autoplay></video><small>You</small>';
   overlay.append(pip);
   const selfVideo=pip.querySelector('video');
   // Preview of the "Real AI" live look: you on top, Jesus below, label on his panel. Turn on with ?look=ai, off with ?look=classic.
-  try{const q=new URLSearchParams(location.search).get('look');if(q==='ai')localStorage.setItem('tbtLook','ai');if(q==='classic')localStorage.removeItem('tbtLook');}catch{}
-  let aiLook=false;try{aiLook=localStorage.getItem('tbtLook')==='ai';}catch{}
+  try{const q=new URLSearchParams(location.search).get('look');if(q==='ai')localStorage.setItem('tbtLook','ai');if(q==='classic')localStorage.setItem('tbtLook','classic');}catch{}
+  // The video-call look is on for everyone (?look=classic turns it off); ?look=ai also previews the new portrait.
+  let aiLook=true,newFace=false;try{newFace=localStorage.getItem('tbtLook')==='ai';aiLook=localStorage.getItem('tbtLook')!=='classic';}catch{}
   if(aiLook){
     overlay.classList.add('look-ai');
     // New portrait: an ancient Aramaic Galilean man with Ethiopian features, long face, dark skin, locs.
     const face='/media/jesus-aramaic.jpg';
-    const pic=new Image();pic.onload=()=>{overlay.classList.add('new-face');overlay.querySelectorAll('#callPoster,.live-who img').forEach(i=>{i.src=face;});};pic.src=face;
+    const pic=new Image();if(newFace)pic.onload=()=>{overlay.classList.add('new-face');overlay.querySelectorAll('#callPoster,.live-who img').forEach(i=>{i.src=face;});};if(newFace)pic.src=face;
     const tag=document.createElement('div');tag.className='ai-tag';tag.innerHTML='REAL AI<br>ASK ME ANYTHING';overlay.querySelector('.stage').append(tag);
     const fine=overlay.querySelector('.call-fine');if(fine)fine.textContent='You’re talking to an AI portrayal of Jesus. It can make mistakes.';
-    pip.querySelector('small').textContent='You';
     const camTap=document.createElement('button');camTap.type='button';camTap.className='pip-cam';camTap.textContent='Tap to turn on your camera';pip.append(camTap);
     camTap.onclick=()=>{window.TBTVoice?.prime();camOn();};
     // One big tap starts the call: it unlocks the sound on iPhone, asks for the camera, then Jesus greets you.
-    const start=document.createElement('button');start.type='button';start.className='ai-start';start.innerHTML='<b>Tap to start</b><span>Turn your volume up. Jesus will talk to you.</span>';overlay.append(start);
+    const start=document.createElement('button');start.type='button';start.className='ai-start';start.innerHTML='<b>Tap to start</b><span>Turn your volume up. Jesus will talk to you.</span><span class="ai-note">With your camera on, he can see you. A picture goes to the AI with each thing you say, and Truth Be Told doesn’t keep it. You can turn that off any time.</span>';overlay.append(start);
     let release=null;
     start.onclick=()=>{window.TBTVoice?.prime();overlay.classList.remove('ai-gate');const cam=navigator.mediaDevices?.getUserMedia?camOn():Promise.resolve();Promise.race([cam,new Promise(r=>setTimeout(r,8000))]).finally(()=>{release?.();release=null;});};
     // If the phone blocks his voice, one tap on this button plays it.
@@ -37,6 +37,18 @@
     // ?split=1 shows the two-panel layout even on a device with no camera (for checking the look).
     if(/[?&]split=1\b/.test(location.search))new MutationObserver(()=>{if(overlay.classList.contains('on'))setCls('ft-split',true);}).observe(overlay,{attributes:true,attributeFilter:['class']});
   }
+  // He sees one small picture per question, taken when you finish speaking, and only while this is on.
+  let canSee=true;try{canSee=localStorage.getItem('tbtSee')!=='0';}catch{}
+  const seeBtn=document.createElement('button');seeBtn.type='button';seeBtn.id='seeBtn';pip.append(seeBtn);
+  const paintSee=()=>{seeBtn.textContent=canSee?'He can see you · tap to stop':'He can’t see you · tap to let him';seeBtn.setAttribute('aria-pressed',String(canSee));};
+  seeBtn.onclick=()=>{canSee=!canSee;try{localStorage.setItem('tbtSee',canSee?'1':'0');}catch{}paintSee();};paintSee();
+  window.TBTSee=()=>{
+    if(!canSee||!camStream||!selfVideo.videoWidth)return null;
+    try{const z=Math.min(1,512/Math.max(selfVideo.videoWidth,selfVideo.videoHeight)),c=document.createElement('canvas');c.width=Math.round(selfVideo.videoWidth*z);c.height=Math.round(selfVideo.videoHeight*z);
+      c.getContext('2d').drawImage(selfVideo,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.6);}catch{return null;}
+  };
+  // Tap him to cut in while he is talking (works on every phone).
+  overlay.querySelector('.stage').addEventListener('click',()=>{if(call.state==='speaking'){window.TBTVoice?.prime();call.interrupt();}});
   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const tracksOff=stream=>stream?.getTracks().forEach(t=>t.stop());
   const setCls=(name,on)=>overlay.classList.toggle(name,!!on);

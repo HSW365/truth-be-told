@@ -51,7 +51,7 @@
             const tick=()=>{if(stopped||cancelled)return;analyser.getByteTimeDomainData(data);let sum=0;for(const b of data)sum+=((b-128)/128)**2;
               const now=Date.now();if(Math.sqrt(sum/data.length)>.025){heard=true;lastVoice=now;
                 if(now-lastActivity>90){lastActivity=now;document.dispatchEvent(new Event('tbt-voice-activity'));}}
-              if((heard&&now-lastVoice>950)||(!heard&&now-began>6500)){if(heard)stop();else{abort();onEmpty?.();}return;}
+              if((heard&&now-lastVoice>750)||(!heard&&now-began>6500)){if(heard)stop();else{abort();onEmpty?.();}return;}
               raf=requestAnimationFrame(tick);};tick();
           }catch{ /* Manual stop and 25-second limit still work. */ }
         }

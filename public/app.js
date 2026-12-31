@@ -79,9 +79,9 @@ function showQuota(q) {
   n.textContent = t;
   const l = $('#liveQuota'); if (l) l.textContent = t;
 }
-async function askHost(message, history, mode) {
+async function askHost(message, history, mode, image) {
   let d;
-  try { d = await api('/api/chat', {message, history, mode}); }
+  try { d = await api('/api/chat', {message, history, mode, ...(image ? {image} : {})}); }
   catch (err) { if (err.status === 402) { if (err.data?.quota) showQuota(err.data.quota); openPlans(err.message); } throw err; }
   if (d.quota) showQuota(d.quota);
   if (d.offline && d.relay) {
