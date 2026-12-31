@@ -13,7 +13,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'hsw365media@gmail.com').toLowerCase();
 const OWNER_PIN_API = 'https://hsw365-chat.onrender.com/owner';
-const QUOTA_API = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-quota';
+const QUOTA_API = process.env.QUOTA_API || 'https://hsw365-chat.onrender.com/members'; // memberships and question counts, on the free HSW365 helper
+const HSW_KEY = process.env.HSW_KEY || ''; // key for the helper above and for CallTwin's AI
 const QUOTA_SECRET = process.env.QUOTA_SECRET || '';
 // Membership prices and limits (one question = one chat or voice turn).
 const PLANS_LIVE = process.env.PLANS_LIVE !== '0';
@@ -86,12 +87,12 @@ function localQuota(a, body) {
 async function quota(a, body) {
   if (Date.now() < quotaDownUntil) return localQuota(a, body);
   try { return await remoteQuota(a, body); }
-  catch (e) { if (a === 'status' || a === 'consume') { quotaDownUntil = Date.now() + 10 * 6e4; console.warn('quota service down, counting locally'); return localQuota(a, body); } throw e; }
+  catch (e) { if (a === 'status' || a === 'consume') { quotaDownUntil = Date.now() + 6e4; console.warn('quota service down, counting locally'); return localQuota(a, body); } throw e; }
 }
 async function remoteQuota(a, body) {
-  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000);
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), a === 'grant' ? 70000 : 8000);
   try {
-    const r = await fetch(QUOTA_API, {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: ctl.signal, body: JSON.stringify({secret: QUOTA_SECRET, a, day: new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'}), ...body})});
+    const r = await fetch(QUOTA_API, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-relay-token': HSW_KEY}, signal: ctl.signal, body: JSON.stringify({a, day: new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'}), ...body})});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'quota ' + r.status);
     return d;
@@ -195,6 +196,18 @@ const IRUN_GATEWAY = 'https://lsxdlmrjrcivxwgfkpop.supabase.co/functions/v1/tbt-
 let lastAiSuccess = null, lastAiFailure = null;
 const inFlight = new Set();
 function canAsk(status) { return status && (status.plan === 'unlimited' || Number(status.leftToday) > 0 || Number(status.credits) > 0); }
+// CallTwin's AI, shared with the other HSW365 apps.
+const HSW_AI = process.env.HSW_AI || 'https://calltwin.onrender.com/api/relay/ai';
+async function askHSW(messages, maxTokens, quick) {
+  if (!HSW_KEY) return '';
+  try {
+    const ms = quick ? 9000 : 25000;
+    const r = await fetch(HSW_AI, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-relay-token': HSW_KEY}, signal: AbortSignal.timeout(ms + 2000),
+      body: JSON.stringify({system: messages[0].content, messages: messages.slice(1), max_tokens: maxTokens + 600, timeout_ms: ms})});
+    if (!r.ok) { console.warn('HSW365 AI status', r.status); return ''; }
+    const d = await r.json(); return typeof d.text === 'string' ? d.text.trim() : '';
+  } catch (e) { console.warn('HSW365 AI unavailable', e?.name); return ''; }
+}
 async function askIRun(messages, maxTokens) {
   if (!QUOTA_SECRET || Date.now() < gatewayDownUntil) return '';
   try {
@@ -371,6 +384,7 @@ app.post('/api/chat', async (req, res) => {
     let answer='';
     // Prefer the existing iRUN gateway and keep the free backup.
     answer=await askGroq(messages,maxTokens);
+    if(!clean(answer)) answer=await askHSW(messages,maxTokens,callMode);
     if(!clean(answer)) answer=await askIRun(messages,maxTokens);
     if(!clean(answer)) answer=await askFree(messages,maxTokens);
     if(!clean(answer)) answer=await askOpen(messages,maxTokens);
