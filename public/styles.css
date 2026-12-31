@@ -274,4 +274,4 @@ dialog form{position:relative}
 .live.look-ai.new-face.ft-split #callPoster{object-position:center 8%}
 @keyframes ai-drift{from{transform:scale(1) translate(0,0)}to{transform:scale(1.025) translate(-.5%,.4%)}}
 @keyframes ai-talk{0%,100%{filter:saturate(.84) contrast(1.07) brightness(.97)}50%{filter:saturate(.86) contrast(1.08) brightness(1)}}
-.live.look-ai.new-face .stage:before{background-image:url(https://lsxdlmrjrcivxwgfkpop.supabase.co/storage/v1/object/public/tbt-media/jesus-aramaic.jpg)}
+.live.look-ai.new-face .stage:before{background-image:url(/media/jesus-aramaic.jpg)}
