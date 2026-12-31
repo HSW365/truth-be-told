@@ -485,6 +485,16 @@ async function naturalVoice(text) {
     return audio;
   } catch (e) { voiceDownUntil = Date.now() + (e.status === 429 ? 60e3 : 5 * 60e3); console.warn('Natural voice unavailable', e?.message || e?.name); return null; }
 }
+async function basicVoice(text,voice){
+  const task=localVoiceQueue.then(async()=>{
+    const mod=await import('text2wav');
+    const synthesize=typeof mod.default==='function'?mod.default:mod.default?.default||mod.text2wav;
+    if(typeof synthesize!=='function')throw Error('Speech engine unavailable');
+    try{return Buffer.from(await synthesize(text,{voice:voice+'+m3',speed:155,pitch:43,amplitude:115}));}catch{return Buffer.from(await synthesize(text,{voice,speed:155,pitch:43,amplitude:115}));}
+  });
+  localVoiceQueue=task.catch(()=>{});
+  return task;
+}
 app.post('/api/speak',async(req,res)=>{
   const user=userFrom(req);
   // The hello is the only audio available before login.
@@ -503,14 +513,7 @@ app.post('/api/speak',async(req,res)=>{
   }
   // Last resort: the built-in basic voice, for devices that cannot speak on their own.
   try{
-    const task=localVoiceQueue.then(async()=>{
-      const mod=await import('text2wav');
-      const synthesize=typeof mod.default==='function'?mod.default:mod.default?.default||mod.text2wav;
-      if(typeof synthesize!=='function')throw Error('Speech engine unavailable');
-      try{return Buffer.from(await synthesize(text,{voice:voice+'+m3',speed:155,pitch:43,amplitude:115}));}catch{return Buffer.from(await synthesize(text,{voice,speed:155,pitch:43,amplitude:115}));}
-    });
-    localVoiceQueue=task.catch(()=>{});
-    const audio=await task;
+    const audio=await basicVoice(text,voice);
     if(audio.length<44||audio.toString('ascii',0,4)!=='RIFF')throw Error('Invalid WAV');
     res.set({'Content-Type':'audio/wav','Cache-Control':'no-store'}).send(audio);
   }catch(e){console.warn('Local speech generation failed',e?.name);res.status(502).json({error:'Voice unavailable. Use device speech.'});}
@@ -524,7 +527,9 @@ async function selfCheck() {
   const t0 = Date.now(); const hi = 'Peace be with you. What’s on your heart today?';
   const a = await askHSW([{role: 'system', content: CHARACTER + DM_STYLE}, {role: 'user', content: 'Good morning. Say hello to me.'}], 120, false);
   const t1 = Date.now(); const v = await naturalVoice(hi); const t2 = Date.now();
-  let h = ''; if (v) h = await hearAudio(v, 'audio/wav').catch(e => 'failed: ' + e.message);
-  console.log('[check] answer ' + (a ? 'ok' : 'FAILED') + ' ' + (t1 - t0) + 'ms · voice ' + (v ? 'ok' : 'FAILED') + ' ' + (t2 - t1) + 'ms · mic ' + (/heart/i.test(h) ? 'ok' : v ? 'FAILED ' + h.slice(0, 80) : 'not tested'));
+  // The mic is checked on its own, with the basic voice when the natural one is not available.
+  const said = v || await basicVoice(hi, 'en').catch(() => null);
+  const h = said ? await hearAudio(said, 'audio/wav').catch(e => 'failed: ' + e.message) : '';
+  console.log('[check] answer ' + (a ? 'ok' : 'FAILED') + ' ' + (t1 - t0) + 'ms · voice ' + (v ? 'ok' : 'FAILED') + ' ' + (t2 - t1) + 'ms · mic ' + (/heart|peace/i.test(h) ? 'ok' : said ? 'FAILED ' + h.slice(0, 80) : 'not tested'));
 }
 app.listen(PORT, () => { console.log('Truth Be Told listening on ' + PORT); if (process.env.RENDER) setTimeout(() => selfCheck().catch(e => console.warn('[check]', e?.message)), 3000); setTimeout(() => checkScripture('“warm up” (John 1:1)', __dirname), 500); });
