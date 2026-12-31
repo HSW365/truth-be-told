@@ -490,7 +490,10 @@ async function basicVoice(text,voice){
     const mod=await import('text2wav');
     const synthesize=typeof mod.default==='function'?mod.default:mod.default?.default||mod.text2wav;
     if(typeof synthesize!=='function')throw Error('Speech engine unavailable');
-    try{return Buffer.from(await synthesize(text,{voice:voice+'+m3',speed:155,pitch:43,amplitude:115}));}catch{return Buffer.from(await synthesize(text,{voice,speed:155,pitch:43,amplitude:115}));}
+    // No amplitude option: this engine writes silent audio whenever one is passed.
+    const loud=b=>{for(let i=44;i+1<b.length;i+=2)if(Math.abs(b.readInt16LE(i))>1500)return true;return false;};
+    for(const v of [voice+'+m3',voice]){try{const b=Buffer.from(await synthesize(text,{voice:v,speed:155,pitch:43}));if(loud(b))return b;}catch{}}
+    throw Error('No sound');
   });
   localVoiceQueue=task.catch(()=>{});
   return task;
